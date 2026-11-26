@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AddMealSheet } from '../components/AddMealSheet'
 import { BottomSheet } from '../components/BottomSheet'
+import { FavoritesSheet } from '../components/favorites/FavoritesSheet'
 import { CalorieLegend } from '../components/home/CalorieLegend'
 import { MealOfferDialog } from '../components/day/MealOfferDialog'
 import { GameSheet } from '../components/game/GameSheet'
@@ -47,6 +48,7 @@ export function HomeScreen({ me, people }: Props) {
   const shopping = useShoppingList()
   const [viewedUid, setViewedUid] = useState(me.uid)
   const [scanning, setScanning] = useState(false)
+  const [favorites, setFavorites] = useState(false)
   const overlay = useAppStore((s) => s.overlay)
   const setOverlay = useAppStore((s) => s.setOverlay)
   const openAdd = useAppStore((s) => s.openAdd)
@@ -61,11 +63,12 @@ export function HomeScreen({ me, people }: Props) {
   const viewed = entries.find((entry) => entry.profile.uid === viewedUid) ?? mine
   const next = entries[(entries.indexOf(viewed) + 1) % entries.length]
 
-  const addScanned = (item: MealItem) => {
+  const addItems = (items: MealItem[]) => {
     setScanning(false)
+    setFavorites(false)
     openAdd()
     const { appendItems, setAddStep } = useAppStore.getState()
-    appendItems([item])
+    appendItems(items)
     setAddStep('review')
   }
 
@@ -93,6 +96,7 @@ export function HomeScreen({ me, people }: Props) {
           shoppingCount={shopping.items.length}
           onScan={() => setScanning(true)}
           onAdd={() => openAdd()}
+          onFavorites={() => setFavorites(true)}
           onShopping={() => setOverlay('shopping')}
           accent={accent}
         />
@@ -131,7 +135,8 @@ export function HomeScreen({ me, people }: Props) {
         <SettingsScreen me={me} people={people} />
       </BottomSheet>
       <MealOfferDialog uid={me.uid} />
-      <BarcodeScanner open={scanning} onClose={() => setScanning(false)} onAdd={addScanned} />
+      <BarcodeScanner open={scanning} onClose={() => setScanning(false)} onAdd={(item) => addItems([item])} />
+      <FavoritesSheet open={favorites} uid={me.uid} onClose={() => setFavorites(false)} onAdd={addItems} />
     </main>
   )
 }

@@ -2,12 +2,14 @@ import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { BarcodeIcon } from '../icons/BarcodeIcon'
 import { CartIcon } from '../icons/CartIcon'
+import { HeartIcon } from '../icons/HeartIcon'
 import { AddButton } from './AddButton'
 
 interface Props {
   shoppingCount: number
   onScan: () => void
   onAdd: () => void
+  onFavorites: () => void
   onShopping: () => void
   accent: CSSProperties
 }
@@ -17,10 +19,10 @@ const SPRING = { type: 'spring', stiffness: 500, damping: 24 } as const
 const ORANGE_BUTTON =
   'relative grid size-13 place-items-center rounded-full bg-accent text-black shadow-[0_0_22px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]'
 
-export function HomeActions({ shoppingCount, onScan, onAdd, onShopping, accent }: Props) {
+export function HomeActions({ shoppingCount, onScan, onAdd, onFavorites, onShopping, accent }: Props) {
   return (
     <div className="grid grid-cols-3 items-center" style={accent}>
-      <div className="flex justify-start">
+      <div className="flex items-center justify-between">
         <motion.button
           type="button"
           aria-label="Scanner un produit"
@@ -30,6 +32,16 @@ export function HomeActions({ shoppingCount, onScan, onAdd, onShopping, accent }
           className={ORANGE_BUTTON}
         >
           <BarcodeIcon />
+        </motion.button>
+        <motion.button
+          type="button"
+          aria-label="Mes favoris"
+          onClick={onFavorites}
+          whileTap={TAP}
+          transition={SPRING}
+          className="relative z-10 mr-1 grid size-10 place-items-center rounded-full border border-accent/40 bg-black/70 text-accent"
+        >
+          <HeartIcon size={19} filled />
         </motion.button>
       </div>
       <div className="flex justify-center">
