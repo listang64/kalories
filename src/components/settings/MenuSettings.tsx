@@ -1,14 +1,10 @@
 import { isAdmin } from '../../config/admins'
-import { saveSettings, type Profile } from '../../lib/profiles'
+import { setMenuHidden, type Profile } from '../../lib/profiles'
 import { MENU_ITEMS } from '../home/HomeMenu'
 import { SettingsGroup } from './SettingsGroup'
 
 export function MenuSettings({ me }: { me: Profile }) {
   const items = MENU_ITEMS.filter((item) => item.target !== 'settings' && (item.target !== 'trace' || isAdmin(me.uid)))
-  const toggle = (target: string) => {
-    const hidden = me.hiddenMenu.includes(target) ? me.hiddenMenu.filter((item) => item !== target) : [...me.hiddenMenu, target]
-    saveSettings(me.uid, { hiddenMenu: hidden })
-  }
 
   return (
     <SettingsGroup title="Boutons du menu" footer="Désactive les boutons qui ne t’intéressent pas. Paramètres reste toujours visible.">
@@ -20,7 +16,7 @@ export function MenuSettings({ me }: { me: Profile }) {
             type="button"
             role="switch"
             aria-checked={shown}
-            onClick={() => toggle(target)}
+            onClick={() => setMenuHidden(me.uid, target, shown)}
             className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left"
           >
             <span className={shown ? 'text-accent' : 'text-text-2'}>

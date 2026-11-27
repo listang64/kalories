@@ -63,6 +63,7 @@ export interface Game {
   round: number
   revealed: number
   order: number[]
+  starter?: number | null
   mime: number | null
   mimed: number[]
   queue: Pending[]

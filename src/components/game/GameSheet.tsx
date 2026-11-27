@@ -34,9 +34,9 @@ export function GameSheet({ open, onClose }: { open: boolean; onClose: () => voi
   }
 
   const replay = async () => {
-    const { settings, names, deal } = useGameStore.getState()
+    const { settings, names, deal, game: previous } = useGameStore.getState()
     const draw = choosePair(settings.manual ? [] : await loadPairs(), settings, played)
-    if (draw) deal(draw, createGame(settings, draw.pair, names))
+    if (draw) deal(draw, createGame(settings, draw.pair, names, previous))
   }
 
   return (

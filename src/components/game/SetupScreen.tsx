@@ -23,10 +23,10 @@ export function SetupScreen({ played, onStart }: { played: string[]; onStart: ()
   }
 
   const start = () => {
-    const { names, deal } = useGameStore.getState()
+    const { names, deal, game } = useGameStore.getState()
     const draw = choosePair(pairs ?? [], settings, played)
     if (!draw) return
-    deal(draw, createGame(settings, draw.pair, names.slice(0, settings.players)))
+    deal(draw, createGame(settings, draw.pair, names.slice(0, settings.players), game))
     onStart()
   }
 

@@ -1,4 +1,4 @@
-import { doc, updateDoc, type DocumentData } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, doc, updateDoc, type DocumentData } from 'firebase/firestore'
 import { colorById, type ColorId } from '../config/colors'
 import { db } from '../config/firebase'
 import { useAppStore } from '../store/appStore'
@@ -60,6 +60,12 @@ export function goalsOf(settings: Settings): DayGoals {
   return { kcal: settings.dailyKcalGoal, ...macros }
 }
 
-export function saveSettings(uid: string, patch: Partial<Settings & { color: ColorId; needsSet: boolean; hiddenMenu: string[] }>) {
+export function setMenuHidden(uid: string, target: string, hidden: boolean) {
+  updateDoc(doc(db, 'users', uid), { hiddenMenu: hidden ? arrayUnion(target) : arrayRemove(target) }).catch(() =>
+    useAppStore.getState().showToast('Enregistrement impossible'),
+  )
+}
+
+export function saveSettings(uid: string, patch: Partial<Settings & { color: ColorId; needsSet: boolean }>) {
   updateDoc(doc(db, 'users', uid), patch).catch(() => useAppStore.getState().showToast('Enregistrement impossible'))
 }

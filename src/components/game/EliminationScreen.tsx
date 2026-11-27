@@ -30,11 +30,17 @@ export function EliminationScreen({ game }: { game: Game }) {
         </h3>
         {!judging && (
           <p className="mt-2 text-[15px] leading-snug text-text-2">
-            Chacun donne un indice à voix haute{first !== undefined ? `, en commençant par ${nameOf(first)}` : ''}, puis débattez et
-            touchez le joueur éliminé.
+            Chacun donne un indice à voix haute à tour de rôle, puis débattez et touchez le joueur éliminé.
           </p>
         )}
       </div>
+      {first !== undefined && !judging && (
+        <Panel className="border-accent/50 text-center">
+          <p className="text-[13px] text-text-2">C’est à</p>
+          <p className="text-[26px] leading-tight font-semibold text-accent">🎤 {nameOf(first)}</p>
+          <p className="text-[13px] text-text-2">de commencer</p>
+        </Panel>
+      )}
       {game.mime !== null && !judging && (
         <Panel className="text-center text-[15px]">🤐 Le Mime Marcel : {nameOf(game.mime)} donne son indice en mimant.</Panel>
       )}

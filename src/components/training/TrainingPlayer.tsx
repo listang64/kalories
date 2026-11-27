@@ -36,6 +36,7 @@ function Player({ program, onClose }: { program: Program; onClose: () => void })
   const length = ready ? 3 : step && step.kind !== 'reps' ? step.seconds : 0
   const filled = run.remaining === null ? 1 : length ? 1 - run.remaining / 1000 / length : 1
   const upcoming = steps[run.index + 1]
+  const nextMove = steps.slice(run.index + 1).find((item) => item.kind !== 'rest')
   const ring = Math.max(160, Math.min(size.width, size.height) - 8)
 
   return (
@@ -72,9 +73,17 @@ function Player({ program, onClose }: { program: Program; onClose: () => void })
           </DotRing>
         )}
       </div>
-      <p className="h-6 truncate text-center text-[15px] text-text-2">
-        {upcoming ? `Ensuite : ${stepLabel(upcoming)} · ${upcoming.kind === 'reps' ? `×${upcoming.reps}` : formatLength(upcoming.seconds)}` : 'Dernière étape'}
-      </p>
+      {rest && !ready && nextMove ? (
+        <div className="rounded-card border border-line bg-white/5 px-4 py-3 text-center">
+          <p className="text-[12px] font-semibold tracking-[0.12em] text-text-2 uppercase">Prochain mouvement</p>
+          <p className="mt-0.5 truncate text-[24px] leading-tight font-semibold">{stepLabel(nextMove)}</p>
+          <p className="text-[15px] text-text-2 tabular-nums">{nextMove.kind === 'reps' ? `×${nextMove.reps} répétitions` : formatLength(nextMove.seconds)}</p>
+        </div>
+      ) : (
+        <p className="h-6 truncate text-center text-[15px] text-text-2">
+          {upcoming ? `Ensuite : ${stepLabel(upcoming)} · ${upcoming.kind === 'reps' ? `×${upcoming.reps}` : formatLength(upcoming.seconds)}` : 'Dernière étape'}
+        </p>
+      )}
       {step?.kind === 'reps' && !ready ? (
         <div className="mt-3">
           <BigButton onClick={run.next}>C’est fait, suivant</BigButton>

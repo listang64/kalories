@@ -6,7 +6,9 @@ import { sameWord } from './words'
 
 export const draft = (game: Game): Game => structuredClone(game)
 
-export function createGame(settings: Settings, pair: Game['pair'], names: string[]): Game {
+export function createGame(settings: Settings, pair: Game['pair'], names: string[], previous: Game | null = null): Game {
+  const last = previous?.starter != null ? previous.players[previous.starter]?.name : undefined
+  const starter = last === undefined ? -1 : names.indexOf(last)
   return {
     id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     startedAt: Date.now(),
@@ -17,6 +19,7 @@ export function createGame(settings: Settings, pair: Game['pair'], names: string
     round: 0,
     revealed: 0,
     order: [],
+    starter: starter >= 0 ? starter : null,
     mime: null,
     mimed: [],
     queue: [],
