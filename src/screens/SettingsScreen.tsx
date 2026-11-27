@@ -4,6 +4,7 @@ import { GeminiSettings } from '../components/settings/GeminiSettings'
 import { GoalSettings } from '../components/settings/GoalSettings'
 import { HouseholdSettings } from '../components/settings/HouseholdSettings'
 import { MacroSettings } from '../components/settings/MacroSettings'
+import { MenuSettings } from '../components/settings/MenuSettings'
 import { SignupCodes } from '../components/settings/SignupCodes'
 import { isAdmin } from '../config/admins'
 import type { Profile } from '../lib/profiles'
@@ -23,6 +24,7 @@ export function SettingsScreen({ me, people }: Props) {
       <HouseholdSettings me={me} people={people} />
       <GeminiSettings />
       <CameraSettings />
+      <MenuSettings me={me} />
       {isAdmin(me.uid) && <SignupCodes />}
       <AppSettings me={me} partner={partner} />
     </div>

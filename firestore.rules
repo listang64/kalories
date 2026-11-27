@@ -77,6 +77,15 @@ service cloud.firestore {
         && data.createdBy is string;
     }
 
+    function validTraining(data) {
+      return data.keys().hasOnly(['title', 'steps', 'rounds', 'roundRest', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 60
+        && data.steps is list && data.steps.size() <= 60
+        && data.rounds is int && data.rounds >= 1 && data.rounds <= 20
+        && data.roundRest is int && data.roundRest >= 0 && data.roundRest <= 900
+        && data.createdBy is string;
+    }
+
     function onlyMyFavorite() {
       let before = resource.data.get('favoriteOf', []).toSet();
       let after = request.resource.data.get('favoriteOf', []).toSet();
@@ -185,6 +194,14 @@ service cloud.firestore {
       match /shared/{name} {
         allow read, delete: if inHousehold(hid);
         allow create, update: if name in ['courses', 'prets', 'ecrans', 'imposteur'] && inHouseholdAfter(hid);
+      }
+
+      match /trainings/{programId} {
+        allow read, delete: if inHousehold(hid);
+        allow create: if inHouseholdAfter(hid) && validTraining(request.resource.data)
+          && request.resource.data.createdBy == me();
+        allow update: if inHousehold(hid) && validTraining(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy;
       }
 
       match /recipes/{recipeId} {

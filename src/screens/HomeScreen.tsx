@@ -7,6 +7,8 @@ import { MealOfferDialog } from '../components/day/MealOfferDialog'
 import { GameSheet } from '../components/game/GameSheet'
 import { HoursSheet } from '../components/hours/HoursSheet'
 import { TraceScreen } from '../components/trace/TraceScreen'
+import { TrainingSheet } from '../components/training/TrainingSheet'
+import type { MenuTarget } from '../components/home/HomeMenu'
 import { CalorieRing } from '../components/home/CalorieRing'
 import { GeminiBanner } from '../components/home/GeminiBanner'
 import { InstallBanner } from '../components/InstallBanner'
@@ -57,6 +59,7 @@ export function HomeScreen({ me, people }: Props) {
   useNeedsPrompt(me.uid, me.needsSet)
 
   const accent = accentStyle(me.colorB)
+  const hiddenMenu = [...me.hiddenMenu, ...(isAdmin(me.uid) ? [] : ['trace'])].filter((item) => item !== 'settings') as MenuTarget[]
   const mine = personEntry(me, meals)
   const entries = people.map((person) => personEntry(person, meals))
   const partner = people.find((person) => person.uid !== me.uid) ?? null
@@ -75,7 +78,7 @@ export function HomeScreen({ me, people }: Props) {
   return (
     <main className="safe-screen flex h-full flex-col px-5">
       <Rise index={0}>
-        <HomeHeader dateKey={today} onOpen={setOverlay} accent={accent} hidden={isAdmin(me.uid) ? [] : ['trace']} />
+        <HomeHeader dateKey={today} onOpen={setOverlay} accent={accent} hidden={hiddenMenu} />
         <InstallBanner />
         {!hasKey && <GeminiBanner onPress={() => setOverlay('settings')} />}
       </Rise>
@@ -128,6 +131,7 @@ export function HomeScreen({ me, people }: Props) {
       </BottomSheet>
       <GameSheet open={overlay === 'game'} onClose={() => setOverlay(null)} />
       <HoursSheet me={me} open={overlay === 'hours'} onClose={() => setOverlay(null)} />
+      <TrainingSheet me={me} open={overlay === 'training'} onClose={() => setOverlay(null)} />
       {isAdmin(me.uid) && <TraceScreen open={overlay === 'trace'} onClose={() => setOverlay(null)} />}
       <RecipesSheet me={me} partner={partner} />
       <AddMealSheet me={me} progress={{ kcal: mine.day.totals.kcal, goal: mine.day.goals.kcal }} />

@@ -21,6 +21,7 @@ export interface Profile extends Settings {
   chartColor: string
   householdId: string | null
   needsSet: boolean
+  hiddenMenu: string[]
 }
 
 export const DEFAULT_KCAL = 2000
@@ -43,6 +44,7 @@ export function parseProfile(uid: string, data: DocumentData | undefined): Profi
     chartColor,
     householdId: typeof data?.householdId === 'string' && data.householdId ? data.householdId : null,
     needsSet: data?.needsSet === true,
+    hiddenMenu: Array.isArray(data?.hiddenMenu) ? data.hiddenMenu.filter((item: unknown): item is string => typeof item === 'string').slice(0, 30) : [],
     dailyKcalGoal: kcal,
     macroMode: data?.macroMode === 'manual' ? 'manual' : 'auto',
     macroGoals: {
@@ -58,6 +60,6 @@ export function goalsOf(settings: Settings): DayGoals {
   return { kcal: settings.dailyKcalGoal, ...macros }
 }
 
-export function saveSettings(uid: string, patch: Partial<Settings & { color: ColorId; needsSet: boolean }>) {
+export function saveSettings(uid: string, patch: Partial<Settings & { color: ColorId; needsSet: boolean; hiddenMenu: string[] }>) {
   updateDoc(doc(db, 'users', uid), patch).catch(() => useAppStore.getState().showToast('Enregistrement impossible'))
 }

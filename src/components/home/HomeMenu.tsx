@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Overlay } from '../../store/appStore'
 import { ChefHatIcon } from '../icons/ChefHatIcon'
 import { ClockIcon } from '../icons/ClockIcon'
+import { DumbbellIcon } from '../icons/DumbbellIcon'
 import { FilmIcon } from '../icons/FilmIcon'
 import { GearIcon } from '../icons/GearIcon'
 import { HandshakeIcon } from '../icons/HandshakeIcon'
@@ -12,19 +13,20 @@ import { PencilIcon } from '../icons/PencilIcon'
 import { StatsIcon } from '../icons/StatsIcon'
 import { TargetIcon } from '../icons/TargetIcon'
 
-export type MenuTarget = Extract<Overlay, 'loans' | 'recipes' | 'watch' | 'game' | 'hours' | 'trace' | 'history' | 'needs' | 'settings'>
+export type MenuTarget = Extract<Overlay, 'loans' | 'recipes' | 'watch' | 'game' | 'hours' | 'trace' | 'training' | 'history' | 'needs' | 'settings'>
 
-interface MenuItem {
+export interface MenuItem {
   target: MenuTarget
   label: string
   Icon: ComponentType<{ size?: number }>
 }
 
-const ITEMS: MenuItem[] = [
+export const MENU_ITEMS: MenuItem[] = [
   { target: 'loans', label: 'Prêts', Icon: HandshakeIcon },
   { target: 'recipes', label: 'Recettes', Icon: ChefHatIcon },
   { target: 'watch', label: 'Films et séries', Icon: FilmIcon },
   { target: 'game', label: 'Jeu de l’imposteur', Icon: MaskIcon },
+  { target: 'training', label: 'Training', Icon: DumbbellIcon },
   { target: 'hours', label: 'Horaires', Icon: ClockIcon },
   { target: 'trace', label: 'Calque de dessin', Icon: PencilIcon },
   { target: 'history', label: 'Statistiques', Icon: StatsIcon },
@@ -84,7 +86,7 @@ interface MenuProps {
 export function MenuPanel({ anchor, hidden, onClose, onSelect, style }: MenuProps) {
   const reduce = useReducedMotion() === true
   const open = anchor !== null
-  const items = ITEMS.filter((item) => !hidden.includes(item.target))
+  const items = MENU_ITEMS.filter((item) => !hidden.includes(item.target))
 
   useEffect(() => {
     if (!open) return
