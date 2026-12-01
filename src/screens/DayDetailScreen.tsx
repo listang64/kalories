@@ -47,6 +47,13 @@ export function DayDetailScreen({ me, people }: Props) {
     shareMeal(meal, me, partner).catch(() => showToast('Partage impossible pour l’instant'))
     showToast(`Envoyé à ${partner.name}`)
   }
+  const again = (meal: Meal) => {
+    openAdd(meal.type, { date, progress: progressWithout() })
+    const { appendItems, setNote, setAddStep } = useAppStore.getState()
+    appendItems(meal.items)
+    setNote(meal.note)
+    setAddStep('review')
+  }
   const remove = (meal: Meal) => {
     setDeleting(null)
     deleteMeal(meal).catch(() => showToast('Suppression impossible'))
@@ -106,6 +113,7 @@ export function DayDetailScreen({ me, people }: Props) {
             ? [{ label: `Partager avec ${partner.name}`, onSelect: () => selected && share(selected) }]
             : []),
           { label: 'Modifier', onSelect: () => selected && startEdit(selected, progressWithout(selected)) },
+          ...(own ? [{ label: 'Rajouter un autre', onSelect: () => selected && again(selected) }] : []),
           { label: 'Corriger avec l’IA', onSelect: () => setCorrecting(selected) },
           { label: 'Supprimer', tone: 'danger', onSelect: () => setDeleting(selected) },
         ]}

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useElementSize } from '../../hooks/useElementSize'
 import { useTrainingRun } from '../../hooks/useTrainingRun'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { formatClock, formatLength, KIND_LABELS, sequence, stepLabel, type Program } from '../../lib/training/model'
+import { setVoiceEnabled, speak, voiceEnabled } from '../../lib/training/sound'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { BigButton } from '../game/ui'
 import { ChevronIcon } from '../icons/ChevronIcon'
@@ -22,11 +23,21 @@ function PauseIcon({ paused }: { paused: boolean }) {
   )
 }
 
+function SpeakerIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H2v6h4l5 4z" />
+      {muted ? <path d="m22 9-6 6M16 9l6 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />}
+    </svg>
+  )
+}
+
 function Player({ program, onClose }: { program: Program; onClose: () => void }) {
   const steps = useMemo(() => sequence(program), [program])
   const run = useTrainingRun(steps)
   const [stage, size] = useElementSize<HTMLDivElement>()
   const [stopping, setStopping] = useState(false)
+  const [voice, setVoice] = useState(voiceEnabled)
   useWakeLock(true)
 
   const step = run.step
@@ -38,6 +49,20 @@ function Player({ program, onClose }: { program: Program; onClose: () => void })
   const upcoming = steps[run.index + 1]
   const nextMove = steps.slice(run.index + 1).find((item) => item.kind !== 'rest')
   const ring = Math.max(160, Math.min(size.width, size.height) - 8)
+  const later = steps.slice(Math.max(0, run.index + 1)).reduce((sum, item) => sum + (item.kind === 'reps' ? 0 : item.seconds), 0)
+  const left = (ready || (step && step.kind !== 'reps') ? (run.remaining ?? 0) / 1000 : 0) + later
+  const spoken = run.done ? 'Bravo, séance terminée' : ready || !step ? '' : rest ? (nextMove ? `À venir : ${stepLabel(nextMove)}` : 'Récupération') : stepLabel(step)
+
+  useEffect(() => {
+    if (!voice || !spoken) return
+    const timer = window.setTimeout(() => speak(spoken), 450)
+    return () => window.clearTimeout(timer)
+  }, [run.index, run.done, spoken, voice])
+
+  const toggleVoice = () => {
+    setVoiceEnabled(!voice)
+    setVoice(!voice)
+  }
 
   return (
     <div className="flex h-full flex-col px-5 pt-[calc(var(--safe-top)+10px)] pb-[calc(var(--safe-bottom)+16px)]">
@@ -45,12 +70,25 @@ function Player({ program, onClose }: { program: Program; onClose: () => void })
         <button type="button" aria-label="Arrêter la séance" onClick={() => setStopping(true)} className="press grid size-11 place-items-center rounded-full bg-white/10">
           <CloseIcon size={20} />
         </button>
+        <button
+          type="button"
+          aria-label={voice ? 'Couper la voix' : 'Activer la voix'}
+          aria-pressed={voice}
+          onClick={toggleVoice}
+          className={`press grid size-11 place-items-center rounded-full ${voice ? 'bg-white/10 text-text' : 'bg-white/5 text-text-2'}`}
+        >
+          <SpeakerIcon muted={!voice} />
+        </button>
         <p className="min-w-0 flex-1 truncate text-right text-[14px] text-text-2 tabular-nums">
           {ready ? program.title : `${program.rounds > 1 ? `Tour ${step?.round ?? 1}/${program.rounds} · ` : ''}Étape ${run.index + 1}/${steps.length}`}
         </p>
       </div>
-      <div className="mt-4 text-center">
-        <p className="text-[13px] font-semibold tracking-[0.12em] uppercase" style={{ color }}>
+      <div className="mt-3 text-center">
+        <p className="text-[20px] font-semibold tabular-nums text-text">
+          <span className="text-[14px] font-normal text-text-2">Temps restant </span>
+          {left >= 60 ? formatClock(left) : `${Math.ceil(left)} s`}
+        </p>
+        <p className="mt-2 text-[13px] font-semibold tracking-[0.12em] uppercase" style={{ color }}>
           {ready ? 'Prépare-toi' : step ? KIND_LABELS[step.kind] : ''}
         </p>
         <h2 className="mt-1 line-clamp-2 text-[clamp(24px,8vw,34px)] leading-tight font-semibold">{ready ? 'Prêt ?' : step ? stepLabel(step) : ''}</h2>

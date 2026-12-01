@@ -3,7 +3,7 @@ import { useTrainings } from '../../hooks/useTrainings'
 import type { Profile } from '../../lib/profiles'
 import { sharedErrorMessage } from '../../lib/shared'
 import { emptyProgram, type Program, type ProgramInput } from '../../lib/training/model'
-import { unlockSound } from '../../lib/training/sound'
+import { unlockSound, unlockVoice } from '../../lib/training/sound'
 import { createProgram, deleteProgram, newProgramId, updateProgram } from '../../lib/training/store'
 import { useAppStore } from '../../store/appStore'
 import { BottomSheet } from '../BottomSheet'
@@ -42,6 +42,7 @@ export function TrainingSheet({ me, open, onClose }: { me: Profile; open: boolea
 
   const play = (program: Program) => {
     unlockSound()
+    unlockVoice()
     setPlaying(program)
   }
 

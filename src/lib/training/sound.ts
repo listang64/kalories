@@ -32,3 +32,46 @@ export function ding() {
   tone(1318.5, now, 0.9, 0.35, 'sine')
   tone(2637, now, 0.5, 0.08, 'sine')
 }
+
+const VOICE_KEY = 'kalories.trainingVoice'
+
+export function voiceEnabled(): boolean {
+  try {
+    return localStorage.getItem(VOICE_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function setVoiceEnabled(on: boolean) {
+  try {
+    localStorage.setItem(VOICE_KEY, on ? 'on' : 'off')
+  } catch {
+    return
+  }
+  if (!on) window.speechSynthesis?.cancel()
+}
+
+function frenchVoice(): SpeechSynthesisVoice | undefined {
+  const voices = window.speechSynthesis.getVoices()
+  return voices.find((voice) => voice.lang === 'fr-FR' && voice.localService) ?? voices.find((voice) => voice.lang.startsWith('fr'))
+}
+
+export function speak(text: string) {
+  if (!('speechSynthesis' in window)) return
+  const synth = window.speechSynthesis
+  synth.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = 'fr-FR'
+  utterance.rate = 1.02
+  const voice = frenchVoice()
+  if (voice) utterance.voice = voice
+  synth.speak(utterance)
+}
+
+export function unlockVoice() {
+  if (!('speechSynthesis' in window)) return
+  const utterance = new SpeechSynthesisUtterance(' ')
+  utterance.volume = 0
+  window.speechSynthesis.speak(utterance)
+}
