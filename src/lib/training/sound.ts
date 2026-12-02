@@ -1,37 +1,81 @@
-let context: AudioContext | null = null
+interface Tone {
+  frequency: number
+  length: number
+  volume: number
+  square?: boolean
+}
+
+const RATE = 22050
+const sounds: Record<'tick' | 'ding', HTMLAudioElement | null> = { tick: null, ding: null }
+
+function render(partials: Tone[]): string {
+  const total = Math.ceil(Math.max(...partials.map((p) => p.length)) * RATE) + 200
+  const samples = new Float32Array(total)
+  for (const { frequency, length, volume, square } of partials) {
+    const count = Math.ceil(length * RATE)
+    for (let i = 0; i < count; i += 1) {
+      const t = i / RATE
+      const envelope = Math.min(1, t / 0.006) * Math.exp((-5 * t) / length)
+      const wave = Math.sin(2 * Math.PI * frequency * t)
+      samples[i] = (samples[i] ?? 0) + (square ? Math.sign(wave) * 0.6 : wave) * volume * envelope
+    }
+  }
+  const buffer = new DataView(new ArrayBuffer(44 + total * 2))
+  const text = (offset: number, value: string) => [...value].forEach((char, i) => buffer.setUint8(offset + i, char.charCodeAt(0)))
+  text(0, 'RIFF')
+  buffer.setUint32(4, 36 + total * 2, true)
+  text(8, 'WAVEfmt ')
+  buffer.setUint32(16, 16, true)
+  buffer.setUint16(20, 1, true)
+  buffer.setUint16(22, 1, true)
+  buffer.setUint32(24, RATE, true)
+  buffer.setUint32(28, RATE * 2, true)
+  buffer.setUint16(32, 2, true)
+  buffer.setUint16(34, 16, true)
+  text(36, 'data')
+  buffer.setUint32(40, total * 2, true)
+  samples.forEach((value, i) => buffer.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value)) * 32767, true))
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }))
+}
+
+function load(): Record<'tick' | 'ding', HTMLAudioElement> {
+  const tickSound = (sounds.tick ??= new Audio(render([{ frequency: 1800, length: 0.06, volume: 0.45, square: true }])))
+  const dingSound = (sounds.ding ??= new Audio(render([
+    { frequency: 1318.5, length: 0.9, volume: 0.55 },
+    { frequency: 2637, length: 0.5, volume: 0.12 },
+  ])))
+  return { tick: tickSound, ding: dingSound }
+}
 
 export function unlockSound() {
   const session = (navigator as { audioSession?: { type: string } }).audioSession
   if (session) session.type = 'playback'
-  context ??= new AudioContext()
-  if (context.state === 'suspended') void context.resume()
+  for (const audio of Object.values(load())) {
+    audio.muted = true
+    void audio
+      .play()
+      .then(() => {
+        audio.pause()
+        audio.currentTime = 0
+        audio.muted = false
+      })
+      .catch(() => {
+        audio.muted = false
+      })
+  }
 }
 
-function tone(frequency: number, start: number, length: number, volume: number, type: OscillatorType) {
-  if (!context) return
-  const oscillator = context.createOscillator()
-  const gain = context.createGain()
-  oscillator.type = type
-  oscillator.frequency.value = frequency
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.008)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
-  oscillator.connect(gain).connect(context.destination)
-  oscillator.start(start)
-  oscillator.stop(start + length + 0.02)
+function play(name: 'tick' | 'ding') {
+  const audio = sounds[name]
+  if (!audio) return
+  audio.muted = false
+  audio.currentTime = 0
+  void audio.play().catch(() => undefined)
 }
 
-export function tick() {
-  if (!context) return
-  tone(1800, context.currentTime, 0.05, 0.25, 'square')
-}
+export const tick = () => play('tick')
 
-export function ding() {
-  if (!context) return
-  const now = context.currentTime
-  tone(1318.5, now, 0.9, 0.35, 'sine')
-  tone(2637, now, 0.5, 0.08, 'sine')
-}
+export const ding = () => play('ding')
 
 const VOICE_KEY = 'kalories.trainingVoice'
 
