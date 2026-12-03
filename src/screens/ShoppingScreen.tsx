@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DeniedBanner } from '../components/DeniedBanner'
 import { CartIcon } from '../components/icons/CartIcon'
-import { PlusIcon } from '../components/icons/PlusIcon'
 import { ItemEditor } from '../components/shopping/ItemEditor'
+import { ItemForm } from '../components/shopping/ItemForm'
 import { ShoppingBubble } from '../components/shopping/ShoppingBubble'
 import { AISLES } from '../config/aisles'
 import type { Profile } from '../lib/profiles'
@@ -41,41 +41,20 @@ function groupByAisle(items: ShoppingItem[]): Group[] {
 }
 
 export function ShoppingScreen({ me, partner, items, denied }: Props) {
-  const [text, setText] = useState('')
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
   const [clearing, setClearing] = useState(false)
   const showToast = useAppStore((s) => s.showToast)
   const fail = (error: unknown) => showToast(sharedErrorMessage(error))
 
-  const add = (event: FormEvent) => {
-    event.preventDefault()
+  const add = (text: string, quantity: string) => {
     const names = splitNames(text)
     if (names.length === 0) return
-    addShoppingItems(names.map((name) => ({ name, quantity: '' })), me.uid).catch(fail)
-    setText('')
+    addShoppingItems(names.map((name) => ({ name, quantity: names.length === 1 ? quantity.trim() : '' })), me.uid).catch(fail)
   }
 
   return (
     <div className="flex h-full flex-col">
-      <form onSubmit={add} className="flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface-2 py-1.5 pr-1.5 pl-4">
-        <input
-          aria-label="Nouvel article"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Ajouter (lait, pain, œufs…)"
-          enterKeyHint="send"
-          autoCapitalize="sentences"
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-text-2"
-        />
-        <button
-          type="submit"
-          aria-label="Ajouter à la liste"
-          disabled={!text.trim()}
-          className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-black disabled:opacity-35"
-        >
-          <PlusIcon size={20} strokeWidth={2} />
-        </button>
-      </form>
+      <ItemForm placeholder="Ajouter (lait, pain, œufs…)" onAdd={add} />
       {denied && <DeniedBanner what="à la liste de courses" />}
       <div className="mt-5 flex shrink-0 items-center px-1">
         <p className="label flex-1">

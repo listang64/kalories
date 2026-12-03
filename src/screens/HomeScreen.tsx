@@ -18,6 +18,7 @@ import { MacroBlock } from '../components/home/MacroBlock'
 import { RecipesSheet } from '../components/recipes/RecipesSheet'
 import { Rise } from '../components/Rise'
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner'
+import { PreListButton } from '../components/shopping/PreListSheet'
 import { SortButton } from '../components/shopping/SortButton'
 import { personEntry } from '../hooks/useHomeData'
 import { useMeals } from '../hooks/useMeals'
@@ -115,8 +116,9 @@ export function HomeScreen({ me, people }: Props) {
         title="Liste de courses"
         onClose={() => setOverlay(null)}
       >
-        <div className="mb-4 flex justify-start">
+        <div className="mb-4 flex justify-start gap-2">
           <SortButton items={shopping.items} />
+          <PreListButton me={me} current={shopping.items} />
         </div>
         <ShoppingScreen me={me} partner={partner} items={shopping.items} denied={shopping.denied} />
       </BottomSheet>
