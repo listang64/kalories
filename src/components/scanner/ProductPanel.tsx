@@ -38,7 +38,7 @@ export function ProductPanel({ product, onAdd, onRescan }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-4">
+      <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-4 [&>*]:shrink-0">
         <div className="flex items-center gap-4 rounded-card border border-line bg-surface-2 p-3">
           {product.image ? (
             <img src={product.image} alt="" className="size-16 shrink-0 rounded-xl bg-white object-contain" />

@@ -95,7 +95,7 @@ export function FavoriteEditor({ uid, favorite, onDone }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-4">
+      <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-4 [&>*]:shrink-0">
         <Field label="Nom">
           <input
             value={draft.name}

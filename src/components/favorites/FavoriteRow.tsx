@@ -21,7 +21,7 @@ export function FavoriteRow({ favorite, grams, onToggle, onGrams, onEdit }: Prop
 
   return (
     <li
-      className={`overflow-hidden rounded-card border transition-colors ${selected ? 'border-accent/60 bg-accent/8' : 'border-line bg-surface-2'}`}
+      className={`shrink-0 overflow-hidden rounded-card border transition-colors ${selected ? 'border-accent/60 bg-accent/8' : 'border-line bg-surface-2'}`}
     >
       <div className="flex items-center">
         <button
