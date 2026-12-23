@@ -6,7 +6,7 @@ const owner='owner123', agent='agent123', login='a'.repeat(32), password='b'.rep
 const key=`kal_mcp_${owner}.${login}.${password}`
 const email=`mcp-${login}@kalories.invalid`
 const res=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}})
-const doc=(fields)=>({fields})
+const doc=(fields)=>({fields,updateTime:'2026-12-22T12:00:00Z'})
 const item={name:'Riz cuit',grams:150,kcal100:130,carbs100:28,fat100:0.3,protein100:2.7,confidence:'moyenne'}
 const meal={type:'lunch',date:'2026-12-22',request_id:'unique-1234',items:[item]}
 const date='2026-12-22'
@@ -28,9 +28,11 @@ function fixture(){
     }
     if(p===':commit'){
       for(const w of body.writes){
-        const path=w.update.name.split('/documents')[1]
+        const path=(w.update?.name??w.delete).split('/documents')[1]
         assert.ok(path.startsWith(`/users/${owner}/`))
         if(w.currentDocument?.exists===false && records.has(path))return res({},409)
+        if(w.currentDocument?.updateTime && !records.has(path))return res({},409)
+        if(w.delete){records.delete(path);continue}
         const current=w.updateMask?records.get(path)??{}:{}
         records.set(path,{...current,...w.update.fields})
       }
@@ -59,12 +61,12 @@ test('clé obligatoire, faux secret, propriétaire différent, révocation',asyn
   assert.equal((await f.rpc('tools/list')).status,401)
   assert.equal(f.records.size,0)
 })
-test('initialize et découverte de trois outils authentifiés',async()=>{
+test('initialize et découverte de cinq outils authentifiés',async()=>{
   const f=fixture()
   const init=await (await f.rpc('initialize',{protocolVersion:'2025-11-25'})).json()
   assert.equal(init.result.protocolVersion,'2025-11-25')
   const listing=await (await f.rpc('tools/list')).json()
-  assert.deepEqual(listing.result.tools.map(x=>x.name),['get_day','add_meal','set_daily_energy'])
+  assert.deepEqual(listing.result.tools.map(x=>x.name),['get_day','add_meal','update_meal','delete_meal','set_daily_energy'])
   assert.equal((await f.rpc('tools/list',{},key,{origin:'https://other.invalid'})).status,403)
 })
 test('repas ajouté une seule fois même après un nouvel appel',async()=>{
@@ -126,4 +128,36 @@ test('runtime Workers : fetch natif garde le bon receveur global pour Auth et Fi
     assert.equal(authCalls,1)
     assert.equal(grantCalls,1)
   } finally { globalThis.fetch = previous }
+})
+
+test('corriger et supprimer uniquement les repas de sa clé, avec nouveaux totaux',async()=>{
+  const f=fixture()
+  const added=await f.call('add_meal',meal)
+  const id=added.result.structuredContent.id
+  const path='/users/'+owner+'/meals/'
+  const record=structuredClone(f.records.get(path+id))
+  f.records.set(path+'manual-id',structuredClone(record))
+  f.records.set(path+'mcp_otherAgent_abcdefgh',structuredClone(record))
+  const day=await f.call('get_day',{date})
+  assert.deepEqual(day.result.structuredContent.meals.map(m=>m.modifiable),[true,false,false])
+  for(const meal_id of ['manual-id','mcp_otherAgent_abcdefgh','../'+id,id+'/other']){
+    assert.equal((await f.call('update_meal',{meal_id,note:'forbidden'})).result.isError,true)
+    assert.equal((await f.call('delete_meal',{meal_id})).result.isError,true)
+  }
+  assert.equal((await f.call('update_meal',{meal_id:id})).result.isError,true)
+  assert.equal((await f.call('update_meal',{meal_id:id,uid:'other'})).result.isError,true)
+  const changed=await f.call('update_meal',{meal_id:id,items:[{...item,grams:80}],note:'portion corrigée'})
+  assert.equal(changed.result.structuredContent.totals.kcal,104)
+  assert.equal(changed.result.structuredContent.date,date)
+  assert.equal(f.records.get(path+id).type.stringValue,'lunch')
+  assert.equal(f.records.get(path+id).uid.stringValue,owner)
+  assert.equal((await f.call('get_day',{date})).result.structuredContent.totals.kcal,494)
+  assert.equal((await f.call('delete_meal',{meal_id:id})).result.structuredContent.deleted,true)
+  assert.equal((await f.call('delete_meal',{meal_id:id})).result.structuredContent.already_absent,true)
+  assert.equal((await f.call('update_meal',{meal_id:id,note:'no resurrection'})).result.isError,true)
+  assert.equal(f.records.size,2)
+  assert.deepEqual(f.records.get(path+'manual-id'),record)
+  assert.deepEqual(f.records.get(path+'mcp_otherAgent_abcdefgh'),record)
+  f.revoke()
+  assert.equal((await f.call('delete_meal',{meal_id:id})).status,401)
 })

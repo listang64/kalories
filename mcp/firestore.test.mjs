@@ -22,7 +22,8 @@ const meal={type:'lunch',date,request_id:'unique-1234',items:[{name:'Riz cuit',g
 
 test('émulateur officiel : isolation réelle, repas, énergie, révocation', {skip: process.env.KALORIES_EMULATOR_TEST!=='1'}, async()=>{
   const login=hex(16), password=hex(32), agentEmail=`mcp-${login}@kalories.invalid`
-  const [a,b,agent]=await Promise.all([createUser(`a-${hex(8)}@example.test`,hex(16)),createUser(`b-${hex(8)}@example.test`,hex(16)),createUser(agentEmail,password)])
+  const otherLogin=hex(16)
+  const [a,b,agent,otherAgent]=await Promise.all([createUser(`a-${hex(8)}@example.test`,hex(16)),createUser(`b-${hex(8)}@example.test`,hex(16)),createUser(agentEmail,password),createUser('mcp-'+otherLogin+'@kalories.invalid',hex(32))])
   for(const user of [a,b]){
     const r=await write('/users/'+user.localId,{name:str('Test'),color:str('blue'),householdId:str('test-'+user.localId)},'owner')
     assert.equal(r.status,200,await r.clone().text())
@@ -56,8 +57,41 @@ test('émulateur officiel : isolation réelle, repas, énergie, révocation', {s
   assert.equal(day.result?.structuredContent?.totals.kcal,195,JSON.stringify(day))
   const mealPath='/users/'+a.localId+'/meals/'+added.result.structuredContent.id
   assert.equal((await get(mealPath,a.idToken)).status,200)
-  assert.equal((await del(mealPath,agent.idToken)).status,403)
-  assert.equal((await write(mealPath,{note:str('modification interdite')},agent.idToken)).status,403)
+  // Create manual and other-key records in the same owner's journal; no real data.
+  const original=await (await get(mealPath,a.idToken)).json()
+  const manualPath='/users/'+a.localId+'/meals/manual-entry'
+  const otherPath='/users/'+a.localId+'/meals/mcp_'+otherAgent.localId+'_different1'
+  assert.equal((await write(manualPath,original.fields,a.idToken)).status,200)
+  assert.equal((await write(otherPath,original.fields,a.idToken)).status,200)
+  const otherGrant='/users/'+a.localId+'/mcpKeys/'+otherAgent.localId
+  assert.equal((await write(otherGrant,{label:str('Other'),email:str('mcp-'+otherLogin+'@kalories.invalid')},a.idToken,'createdAt')).status,200)
+  assert.equal((await del(mealPath,otherAgent.idToken)).status,403)
+  const patchNote=(path,token)=>post(root+':commit',{writes:[{update:{name:resource+path,fields:{note:str('test')}},updateMask:{fieldPaths:['note']}}]},token)
+  for(const path of [manualPath,otherPath]){
+    assert.equal((await del(path,agent.idToken)).status,403)
+    assert.equal((await patchNote(path,agent.idToken)).status,403)
+    assert.equal((await call('delete_meal',{meal_id:path.split('/').pop()})).result.isError,true)
+    assert.equal((await call('update_meal',{meal_id:path.split('/').pop(),note:'test'})).result.isError,true)
+  }
+  assert.equal((await patchNote(mealPath,otherAgent.idToken)).status,403)
+  assert.equal((await write(mealPath,{note:str('invalid full rewrite')},agent.idToken)).status,403)
+  const changed=await call('update_meal',{meal_id:added.result.structuredContent.id,items:[{...meal.items[0],grams:80}],note:'Corrigé'})
+  assert.equal(changed.result?.structuredContent?.totals.kcal,104,JSON.stringify(changed))
+  const after=await (await get(mealPath,a.idToken)).json()
+  assert.deepEqual(after.fields.createdAt,original.fields.createdAt)
+  assert.equal(after.fields.note.stringValue,'Corrigé')
+  const listing=await call('get_day',{date})
+  assert.equal(listing.result.structuredContent.meals.filter(m=>m.modifiable).length,1)
+  assert.equal(listing.result.structuredContent.totals.kcal,494)
+  assert.equal((await call('delete_meal',{meal_id:added.result.structuredContent.id})).result?.structuredContent?.deleted,true)
+  assert.equal((await get(mealPath,a.idToken)).status,404)
+  assert.equal((await call('delete_meal',{meal_id:added.result.structuredContent.id})).result?.structuredContent?.already_absent,true)
+  assert.equal((await call('update_meal',{meal_id:added.result.structuredContent.id,note:'no resurrection'})).result.isError,true)
+  assert.equal((await get(manualPath,a.idToken)).status,200)
+  assert.equal((await get(otherPath,a.idToken)).status,200)
+  assert.equal((await del(manualPath,a.idToken)).status,200)
+  assert.equal((await del(otherPath,a.idToken)).status,200)
+  assert.equal((await call('add_meal',meal)).result?.structuredContent?.created,true)
   const energy=await call('set_daily_energy',{date,totalKcal:2000,steps:5000,source:'Watch'})
   assert.equal(energy.result?.structuredContent?.energy.totalKcal,2000,JSON.stringify(energy))
   const partial=await call('set_daily_energy',{date,activeKcal:460,source:'Watch'})
@@ -68,4 +102,6 @@ test('émulateur officiel : isolation réelle, repas, énergie, révocation', {s
   assert.equal((await del(grant,a.idToken)).status,200)
   assert.equal((await call('get_day',{date})).status,401)
   assert.equal((await get(mealPath,agent.idToken)).status,403)
+  assert.equal((await del(mealPath,agent.idToken)).status,403)
+  assert.equal((await patchNote(mealPath,agent.idToken)).status,403)
 })

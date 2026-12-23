@@ -22,6 +22,8 @@ const itemSchema = schema({
 const tools = [
   {name:'get_day',description:'Consulter les aliments, apports et dépenses enregistrés pour une journée du profil lié. Pas de données des autres comptes.',inputSchema:schema({date:dateSchema}),annotations:{readOnlyHint:true,openWorldHint:false}},
   {name:'add_meal',description:'Ajouter un repas réellement consommé au profil lié. Quantités et valeurs pour 100 g; signaler les estimations. Utiliser une référence unique stable pour chaque repas, conserver la même en cas de réessai. Ne pas enregistrer un repas hypothétique.',inputSchema:schema({date:dateSchema,type:{type:'string',enum:TYPES},note:textSchema(500,'Note facultative'),request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['type','request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'update_meal',description:'Corriger uniquement un repas créé par cette clé. Utiliser son id retourné par get_day (modifiable=true). Envoyer uniquement les champs à corriger ; items remplace la liste complète des aliments. Les totaux sont recalculés automatiquement.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas retourné par get_day'),date:{...dateSchema,description:'Nouvelle date YYYY-MM-DD. Omettre pour conserver la date actuelle.'},type:{type:'string',enum:TYPES},note:textSchema(500,'Note'),items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
+  {name:'delete_meal',description:'Supprimer uniquement un repas créé par cette clé, identifié par son id retourné par get_day (modifiable=true). Utiliser seulement sur demande de correction ou suppression du propriétaire. Ne jamais supprimer un repas manuel.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas à supprimer')},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'set_daily_energy',description:'Enregistrer ou corriger les mesures de dépense énergétique du jour. Valeurs absolues, pas des incréments. Indiquer uniquement les valeurs connues; ne pas inventer. La dépense totale inclut déjà la dépense active et au repos.',inputSchema:schema({date:dateSchema,totalKcal:num(20000,'Dépense énergétique totale de la journée'),activeKcal:num(15000,'Calories actives'),restingKcal:num(12000,'Calories au repos'),steps:{type:'integer',minimum:0,maximum:120000},source:textSchema(100,'Source des valeurs, par ex. Apple Santé ou estimation déclarée')},['source']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
 ]
 class Failure extends Error { constructor(message, status=400){super(message);this.status=status} }
@@ -94,7 +96,7 @@ class Store {
   async meals(date){
     const r=await this.call(this.userPath()+':runQuery','POST',{structuredQuery:{from:[{collectionId:'meals'}],where:{fieldFilter:{field:{fieldPath:'date'},op:'EQUAL',value:{stringValue:date}}},limit:201}})
     if(!Array.isArray(r))throw new Failure('Lecture de la journée impossible',503)
-    const result=r.filter(x=>x.document).map(({document:d})=>({id:d.name.split('/').pop(),...unfields(d.fields)}))
+    const result=r.filter(x=>x.document).map(({document:d})=>({...unfields(d.fields),id:d.name.split('/').pop()}))
     if(result.length>200)throw new Failure('Trop de repas enregistrés pour cette journée')
     return result
   }
@@ -115,6 +117,28 @@ class Store {
       throw e
     }
   }
+  ownsMeal(id){return typeof id==='string' && id.startsWith('mcp_'+this.agent+'_') && /^[A-Za-z0-9_-]{8,80}$/.test(id.slice(('mcp_'+this.agent+'_').length))}
+  async editMeal(id,patch){
+    if(!this.ownsMeal(id))throw new Failure('Ce repas n’a pas été créé par cette clé',403)
+    const path='meals/'+id
+    const doc=await this.call(this.userPath(path))
+    if(!doc)throw new Failure('Repas introuvable',404)
+    const old=unfields(doc.fields)
+    if(old.uid!==this.owner||!doc.updateTime)throw new Failure('Modification non autorisée',403)
+    const next={...patch}
+    if(patch.items)next.totals=mealTotals(patch.items)
+    await this.commit([{update:{name:this.name(path),fields:fields(next)},updateMask:{fieldPaths:Object.keys(next)},currentDocument:{updateTime:doc.updateTime}}])
+    return {id,updated:true,date:next.date??old.date,totals:next.totals??old.totals}
+  }
+  async deleteMeal(id){
+    if(!this.ownsMeal(id))throw new Failure('Ce repas n’a pas été créé par cette clé',403)
+    const path='meals/'+id
+    const doc=await this.call(this.userPath(path))
+    if(!doc)return {id,deleted:false,already_absent:true}
+    if(unfields(doc.fields).uid!==this.owner||!doc.updateTime)throw new Failure('Suppression non autorisée',403)
+    await this.commit([{delete:this.name(path),currentDocument:{updateTime:doc.updateTime}}])
+    return {id,deleted:true}
+  }
   async setEnergy(date,values){
     const path='dailyEnergy/'+date
     await this.commit([{update:{name:this.name(path),fields:fields(values)},updateMask:{fieldPaths:Object.keys(values)},updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]}])
@@ -124,10 +148,21 @@ class Store {
 function canonical(v){if(Array.isArray(v))return v.map(canonical);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v}
 async function invoke(name,args,db){
   const def=tools.find(t=>t.name===name);check(def,'Outil inconnu')
-  strictObject(args,Object.keys(def.inputSchema.properties));const date=dateOf(args.date)
+  strictObject(args,Object.keys(def.inputSchema.properties))
+  if(name==='delete_meal')return db.deleteMeal(args.meal_id)
+  if(name==='update_meal'){
+    const patch={}
+    if(args.date!==undefined)patch.date=dateOf(args.date)
+    if(args.type!==undefined){check(TYPES.includes(args.type),'Type de repas invalide');patch.type=args.type}
+    if(args.note!==undefined)patch.note=clean(args.note,500,'note',true)
+    if(args.items!==undefined){check(Array.isArray(args.items)&&args.items.length>=1&&args.items.length<=12,'Entre 1 et 12 aliments requis');patch.items=args.items.map(item)}
+    check(Object.keys(patch).length>0,'Au moins un champ à corriger est requis')
+    return db.editMeal(args.meal_id,patch)
+  }
+  const date=dateOf(args.date)
   if(name==='get_day'){
     const [meals,energy]=await Promise.all([db.meals(date),db.get('dailyEnergy/'+date)])
-    const data=meals.map(m=>({id:m.id,type:m.type,note:m.note,items:m.items,totals:mealTotals(m.items??[])}))
+    const data=meals.map(m=>({id:m.id,modifiable:db.ownsMeal(m.id)&&m.uid===db.owner,type:m.type,note:m.note,items:m.items,totals:mealTotals(m.items??[])}))
     const totals=data.reduce((s,m)=>({kcal:s.kcal+m.totals.kcal,carbs:round1(s.carbs+m.totals.carbs),fat:round1(s.fat+m.totals.fat),protein:round1(s.protein+m.totals.protein)}),{kcal:0,carbs:0,fat:0,protein:0})
     return {date,meals:data,totals,energy:energy??null,balanceKcal:typeof energy?.totalKcal==='number'?totals.kcal-energy.totalKcal:null}
   }
@@ -172,8 +207,8 @@ export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args
   if(id===undefined)return new Response(null,{status:202,headers:{'cache-control':'no-store'}})
   const params=message.params??{}
   switch(message.method){
-    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.0.0'}})
-    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.0.0'}})
+    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.1.0'}})
+    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.1.0'}})
     case 'ping':return rpc(id,{})
     case 'tools/list':return rpc(id,{tools})
     case 'tools/call':
