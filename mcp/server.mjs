@@ -26,6 +26,7 @@ const tools = [
 ]
 class Failure extends Error { constructor(message, status=400){super(message);this.status=status} }
 const check = (v,m) => {if(!v)throw new Failure(m)}
+function upstreamFailure(phase, detail){console.warn('kalories-upstream', {phase,detail})}
 function strictObject(value,allowed){check(value && typeof value==='object' && !Array.isArray(value),'Objet attendu');check(Object.keys(value).every(k=>allowed.includes(k)),'Paramètre non autorisé')}
 function finite(n,min,max,label){check(typeof n==='number' && Number.isFinite(n) && n>=min && n<=max,`Valeur invalide : ${label}`);return n}
 function clean(s,max,label,empty=false){check(typeof s==='string' && s.trim().length<=max && (empty||s.trim().length>0),`Texte invalide : ${label}`);return s.trim()}
@@ -68,7 +69,8 @@ async function authenticate(header,fetcher){
   if(!parts)throw new Failure('Clé Kalories requise',401)
   const [,owner,login,password]=parts
   let response
-  try {response=await fetcher(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:`mcp-${login}@kalories.invalid`,password,returnSecureToken:true})})}catch{throw new Failure('Authentification momentanément indisponible',503)}
+  try {response=await fetcher(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:`mcp-${login}@kalories.invalid`,password,returnSecureToken:true})})}catch(e){upstreamFailure('firebase-auth-network', e?.name==='TypeError'?'TypeError':'network');throw new Failure('Authentification momentanément indisponible',503)}
+  if(response.status===429||response.status>=500)upstreamFailure('firebase-auth-http',response.status)
   if(!response.ok)throw new Failure(response.status===429||response.status>=500?'Authentification momentanément indisponible':'Clé Kalories invalide',response.status===429||response.status>=500?503:401)
   const auth=await response.json()
   if(!auth.idToken||!(/^[A-Za-z0-9_-]{1,128}$/.test(auth.localId)))throw new Failure('Clé Kalories invalide',401)
@@ -78,10 +80,11 @@ async function authenticate(header,fetcher){
   return db
 }
 class Store {
-  constructor(owner,agent,token,fetcher){Object.assign(this,{owner,agent,token,fetcher})}
+  constructor(owner,agent,token,fetcher){Object.assign(this,{owner,agent,token,fetcher:(...args)=>fetcher(...args)})}
   async call(path,method='GET',body){
     let r
-    try{r=await this.fetcher(DOCS+path,{method,headers:{authorization:`Bearer ${this.token}`,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new Failure('Kalories indisponible, réessaie plus tard',503)}
+    try{r=await this.fetcher(DOCS+path,{method,headers:{authorization:`Bearer ${this.token}`,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}catch(e){upstreamFailure('firestore-network',e?.name==='TypeError'?'TypeError':'network');throw new Failure('Kalories indisponible, réessaie plus tard',503)}
+    if(r.status===429||r.status>=500)upstreamFailure('firestore-http',r.status)
     if(r.status===404)return null
     if(!r.ok)throw new Failure(r.status===403?'Accès Kalories refusé':r.status===409?'Enregistrement déjà présent':'Enregistrement impossible',r.status)
     return r.json()
@@ -148,7 +151,8 @@ const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status
 const rpc=(id,result)=>json({jsonrpc:'2.0',id,result})
 const error=(id,code,message)=>json({jsonrpc:'2.0',id,error:{code,message}})
 const result=v=>({content:[{type:'text',text:JSON.stringify(v)}],structuredContent:v})
-export async function handle(request,fetcher=fetch){
+// Workers' native fetch requires the global receiver, including after Store wraps it.
+export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args)){
   const url=new URL(request.url)
   if((url.pathname==='/health'||url.pathname==='/')&&request.method==='GET')return json({status:'ok',service:'kalories-mcp'})
   if(!['/mcp','/api/mcp'].includes(url.pathname))return json({error:'Not found'},404)

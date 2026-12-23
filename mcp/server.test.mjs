@@ -103,3 +103,27 @@ test('énergie quotidienne : mise à jour partielle, pas de cumul, bilan',async(
   f.revoke()
   assert.equal((await f.call('add_meal',{...meal,request_id:'another-id'})).status,401)
 })
+
+test('runtime Workers : fetch natif garde le bon receveur global pour Auth et Firestore', async () => {
+  const previous = globalThis.fetch
+  let authCalls = 0, grantCalls = 0
+  globalThis.fetch = async function (url, options) {
+    if (this !== globalThis) throw new TypeError('Illegal invocation')
+    if (new URL(url).hostname === 'identitytoolkit.googleapis.com') {
+      authCalls++
+      return res({idToken:'test-token',localId:agent})
+    }
+    grantCalls++
+    assert.equal(options.headers.authorization,'Bearer test-token')
+    return res(doc({email:{stringValue:email}}))
+  }
+  try {
+    const req = new Request('https://mcp.example.test/api/mcp', {method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+key},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25'}})})
+    const response = await handle(req)
+    assert.equal(response.status,200)
+    assert.equal(authCalls,1)
+    assert.equal(grantCalls,1)
+  } finally { globalThis.fetch = previous }
+})
