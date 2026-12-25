@@ -14,12 +14,22 @@ Les outils:
 - `add_meal`: ajoute un repas avec aliments, poids, valeurs par 100 g, confiance et identifiant d'opération stable. Les réessais avec le même identifiant et contenu ne créent pas un doublon.
 - `update_meal`: corrige une entrée créée par la même clé, via son `meal_id` retourné par `get_day` (`modifiable: true`). Champs omis conservés ; `items` remplace la liste entière et recalcule les totaux.
 - `delete_meal`: supprime uniquement une entrée créée par la même clé via son identifiant exact.
+- `get_shopping_list`: liste de courses du foyer du profil lié, la même que dans l'app (id, nom, quantité, unité, coché, rayon, note, source, date de création). `include_checked:false` masque les articles cochés.
+- `add_shopping_items`: ajoute 1 à 50 produits avec un `request_id` stable. Un réessai identique ne crée et ne fusionne rien de plus. Un article non coché de même nom (casse et accents ignorés) et même unité est complété (quantités additionnées) ; si l'existant est coché, une nouvelle ligne est créée.
+- `update_shopping_item` / `delete_shopping_item`: corrige (nom, quantité, unité, rayon, note, coché) ou supprime un article par son id exact ; erreur claire s'il est introuvable.
+- `clear_checked_items`: retire tous les articles cochés.
 - `set_daily_energy`: enregistre les kcal totales, actives, au repos et/ou le nombre de pas, avec source. Ce sont des valeurs absolues; les mesures absentes sont conservées.
 
-L'identité Firebase d'une clé est distincte du compte propriétaire. Les règles autorisent seulement le profil ayant créé la clé : lecture de ses repas, création de nouveaux repas, lecture/écriture des mesures journalières. Aucun accès aux repas du partenaire, aux données du foyer, réglages ou favoris, ni suppression ou modification des repas manuels ou créés par une autre clé. Les anciens repas créés par cette clé restent modifiables. La clé peut être immédiatement révoquée dans Kalories, y compris si un jeton Firebase n'a pas encore expiré. Les identités techniques révoquées restent sans droits dans Firebase Auth; elles peuvent être supprimées administrativement si nécessaire.
+L'identité Firebase d'une clé est distincte du compte propriétaire. Les règles autorisent seulement le profil ayant créé la clé : lecture de ses repas, création de nouveaux repas, lecture/écriture des mesures journalières. La clé peut aussi lire le profil propriétaire (pour connaître son foyer) et lire/modifier le seul document `households/{foyer}/shared/courses` de ce foyer : la liste de courses commune, celle que l'app affiche. Aucun accès aux repas du partenaire, aux autres données du foyer (prêts, films, pré-liste, recettes), à un autre foyer, aux réglages ou favoris, ni suppression ou modification des repas manuels ou créés par une autre clé. Les anciens repas créés par cette clé restent modifiables. La clé peut être immédiatement révoquée dans Kalories, y compris si un jeton Firebase n'a pas encore expiré. Les identités techniques révoquées restent sans droits dans Firebase Auth; elles peuvent être supprimées administrativement si nécessaire.
 
 ## Développement
 
-`node --test mcp/server.test.mjs` (simulation des services Firebase, pas de données réelles).
+`node --test mcp/server.test.mjs mcp/shopping.test.mjs` (simulation des services Firebase, pas de données réelles).
+
+Avec les vraies règles : `KALORIES_EMULATOR_TEST=1 npx firebase-tools@14 emulators:exec --config firebase.mcp-test.json --project demo-kalories "node --test mcp/firestore.test.mjs"`.
+
+### Liste de courses : modèle commun app + MCP
+
+Document `households/{foyer}/shared/courses`, champ `items` (map id → article) : `name`, `quantity` (texte, par ex. « 2 kg » ; l'outil MCP convertit nombre + unité), `addedBy`, `order`, `aisle` (`produce`, `fresh`, `grocery`, `nonfood`, `cleaning`, `other`), `checked`, et pour les ajouts MCP `source: "mcp"`, `note`, `createdAt`, `updatedAt`, `mcpOps` (opérations déjà appliquées, pour l'idempotence). Les articles créés par MCP ont l'id `mcp_<identité de la clé>_<request_id>_<n>`.
 
 Le Worker source `mcp/server.mjs` peut aussi être déployé via Cloudflare Workers à partir de `mcp/wrangler.jsonc`. La passerelle Sites utilise une copie identique du même module. Le site GitHub Pages et le déploiement des règles restent inchangés.

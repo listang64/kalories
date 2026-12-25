@@ -11,6 +11,8 @@ export interface ShoppingItem {
   addedBy: string
   order: number
   aisle: Aisle | null
+  checked: boolean
+  note: string
 }
 
 const MAX_NAME = 80
@@ -69,6 +71,10 @@ export async function updateShoppingItem(item: ShoppingItem, name: string, quant
   })
 }
 
+export async function setShoppingChecked(item: ShoppingItem, checked: boolean): Promise<void> {
+  await updateDoc(currentSharedDoc('courses'), { [`items.${item.id}.checked`]: checked })
+}
+
 export async function saveAisles(aisles: Record<string, Aisle>): Promise<void> {
   const fields = Object.entries(aisles).map(([id, aisle]) => [`items.${id}.aisle`, aisle])
   if (fields.length > 0) await updateDoc(currentSharedDoc('courses'), Object.fromEntries(fields))
@@ -93,6 +99,8 @@ function parseItem(id: string, value: unknown): ShoppingItem | null {
     addedBy: typeof data.addedBy === 'string' ? data.addedBy : '',
     order: typeof data.order === 'number' ? data.order : 0,
     aisle: isAisle(data.aisle) ? data.aisle : null,
+    checked: data.checked === true,
+    note: typeof data.note === 'string' ? data.note : '',
   }
 }
 

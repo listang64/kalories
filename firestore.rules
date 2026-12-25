@@ -19,6 +19,17 @@ service cloud.firestore {
         && get(mcpGrant(uid)).data.email == request.auth.token.email;
     }
 
+    function mcpMember(members, index, hid) {
+      return members.size() > index && mcpAccess(members[index])
+        && get(userDoc(members[index])).data.get('householdId', null) == hid;
+    }
+
+    function mcpHousehold(hid) {
+      return isMcpIdentity() && exists(householdDoc(hid))
+        && (mcpMember(get(householdDoc(hid)).data.members, 0, hid)
+          || mcpMember(get(householdDoc(hid)).data.members, 1, hid));
+    }
+
     function numeric(value, max) {
       return value is number && value >= 0 && value <= max;
     }
@@ -189,6 +200,7 @@ service cloud.firestore {
       allow read, write: if isCouple()
         && uid in ['Ai6mNQSmQ9M4kSixvyrZORNhbxF2', 'PDR3pus71PSnyTnsaJ1CRc2BAXs2', 'liste-de-courses', 'prets'];
       allow get: if signedIn() && (me() == uid || inHousehold(resource.data.householdId));
+      allow get: if mcpAccess(uid);
       allow create: if signedIn() && me() == uid
         && validProfile(request.resource.data)
         && validSignup(uid, request.resource.data);
@@ -294,6 +306,10 @@ service cloud.firestore {
       match /shared/{name} {
         allow read, delete: if inHousehold(hid);
         allow create, update: if name in ['courses', 'prets', 'ecrans', 'imposteur', 'preliste'] && inHouseholdAfter(hid);
+        allow get: if name == 'courses' && mcpHousehold(hid);
+        allow create, update: if name == 'courses' && mcpHousehold(hid)
+          && request.resource.data.keys().hasOnly(['items'])
+          && request.resource.data.items is map && request.resource.data.items.size() <= 400;
       }
 
       match /trainings/{programId} {

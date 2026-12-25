@@ -16,7 +16,7 @@ interface Choice {
 }
 
 export function PreListUse({ items, current, onAdd, onEdit }: Props) {
-  const inList = (item: PreItem) => current.some((entry) => sameItem(entry.name, item.name))
+  const inList = (item: PreItem) => current.some((entry) => !entry.checked && sameItem(entry.name, item.name))
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const choice = (item: PreItem): Choice => choices[item.id] ?? { on: !inList(item), quantity: item.quantity }
   const set = (item: PreItem, patch: Partial<Choice>) => setChoices((all) => ({ ...all, [item.id]: { ...choice(item), ...patch } }))

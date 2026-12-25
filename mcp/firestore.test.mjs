@@ -32,7 +32,8 @@ test('émulateur officiel : isolation réelle, repas, énergie, révocation', {s
   const grantResponse=await write(grant,{label:str('Muse'),email:str(agentEmail)},a.idToken,'createdAt')
   assert.equal(grantResponse.status,200,await grantResponse.clone().text())
   assert.equal((await get(grant,agent.idToken)).status,200)
-  assert.equal((await get('/users/'+a.localId,agent.idToken)).status,403)
+  // The agent may read its owner's profile only to locate the household shopping list.
+  assert.equal((await get('/users/'+a.localId,agent.idToken)).status,200)
   assert.equal((await get('/users/'+b.localId,agent.idToken)).status,403)
   assert.equal((await get('/users/'+a.localId+'/favorites/secret',agent.idToken)).status,403)
   assert.equal((await get('/users/'+b.localId+'/dailyEnergy/'+date,agent.idToken)).status,403)
@@ -104,4 +105,57 @@ test('émulateur officiel : isolation réelle, repas, énergie, révocation', {s
   assert.equal((await get(mealPath,agent.idToken)).status,403)
   assert.equal((await del(mealPath,agent.idToken)).status,403)
   assert.equal((await patchNote(mealPath,agent.idToken)).status,403)
+})
+
+test('émulateur officiel : liste de courses du foyer uniquement', {skip: process.env.KALORIES_EMULATOR_TEST!=='1'}, async()=>{
+  const login=hex(16), password=hex(32), agentEmail=`mcp-${login}@kalories.invalid`
+  const otherLogin=hex(16), otherPassword=hex(32), otherEmail=`mcp-${otherLogin}@kalories.invalid`
+  const [a,b,agent,otherAgent]=await Promise.all([createUser(`a-${hex(8)}@example.test`,hex(16)),createUser(`b-${hex(8)}@example.test`,hex(16)),createUser(agentEmail,password),createUser(otherEmail,otherPassword)])
+  const ha='foyer-'+hex(6), hb='foyer-'+hex(6)
+  for(const [user,hid] of [[a,ha],[b,hb]]){
+    assert.equal((await write('/users/'+user.localId,{name:str('Test'),color:str('blue'),householdId:str(hid)},'owner')).status,200)
+    assert.equal((await write('/households/'+hid,{members:{arrayValue:{values:[str(user.localId)]}}},'owner')).status,200)
+  }
+  assert.equal((await write('/households/'+ha+'/shared/courses',{items:{mapValue:{fields:{i1:{mapValue:{fields:{name:str('Pain'),quantity:str(''),addedBy:str(a.localId),order:{integerValue:'1'}}}}}}}},a.idToken)).status,200)
+  assert.equal((await write('/households/'+hb+'/shared/courses',{items:{mapValue:{fields:{}}}},b.idToken)).status,200)
+  assert.equal((await write('/households/'+ha+'/shared/prets',{loans:{mapValue:{fields:{}}}},a.idToken)).status,200)
+  assert.equal((await write(`/users/${a.localId}/mcpKeys/${agent.localId}`,{label:str('Muse'),email:str(agentEmail)},a.idToken,'createdAt')).status,200)
+  assert.equal((await write(`/users/${b.localId}/mcpKeys/${otherAgent.localId}`,{label:str('Muse B'),email:str(otherEmail)},b.idToken,'createdAt')).status,200)
+  // Direct rule checks for the agent identity.
+  assert.equal((await get('/households/'+ha+'/shared/courses',agent.idToken)).status,200)
+  assert.equal((await get('/households/'+hb+'/shared/courses',agent.idToken)).status,403)
+  assert.equal((await get('/households/'+ha+'/shared/prets',agent.idToken)).status,403)
+  assert.equal((await get('/households/'+ha,agent.idToken)).status,403)
+  assert.equal((await get('/users/'+b.localId,agent.idToken)).status,403)
+  assert.equal((await write('/households/'+ha+'/shared/courses',{items:{mapValue:{fields:{}}},extra:str('x')},agent.idToken)).status,403)
+  assert.equal((await write('/households/'+hb+'/shared/courses',{items:{mapValue:{fields:{}}}},agent.idToken)).status,403)
+  const fetcher=(url,options)=>{
+    const u=new URL(url)
+    if(u.hostname==='identitytoolkit.googleapis.com')return fetch(auth+u.pathname.replace('/v1','')+'?key=test',options)
+    return fetch(root+u.pathname.split('/documents')[1]+u.search,{...options,body:options.body?.replaceAll('projects/kalories-20c02/','projects/demo-kalories/')})
+  }
+  const keyA=`kal_mcp_${a.localId}.${login}.${password}`, keyB=`kal_mcp_${b.localId}.${otherLogin}.${otherPassword}`
+  const call=async(name,args,bearer=keyA)=>{
+    const r=await handle(new Request('https://test.invalid/api/mcp',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+bearer},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}),fetcher)
+    return (await r.json()).result
+  }
+  const first=await call('get_shopping_list',{})
+  assert.deepEqual(first.structuredContent.items.map(i=>[i.name,i.source]),[['Pain','app']],JSON.stringify(first))
+  const add={request_id:'emul-courses-1',items:[{name:'Lait',quantity:2,unit:'L',category:'frais'},{name:'pain',quantity:1}]}
+  const added=await call('add_shopping_items',add)
+  assert.deepEqual(added.structuredContent.items.map(i=>i.status),['cree','fusionne'],JSON.stringify(added))
+  assert.deepEqual((await call('add_shopping_items',add)).structuredContent.items.map(i=>i.status),['deja_ajoute','deja_fusionne'])
+  const raw=await (await get('/households/'+ha+'/shared/courses',a.idToken)).json()
+  assert.equal(Object.keys(raw.fields.items.mapValue.fields).length,2)
+  assert.equal(raw.fields.items.mapValue.fields.i1.mapValue.fields.quantity.stringValue,'2')
+  const milk=added.structuredContent.items[0].id
+  assert.equal((await call('update_shopping_item',{item_id:milk,checked:true})).structuredContent.item.checked,true)
+  assert.equal((await call('update_shopping_item',{item_id:'absent'})).isError,true)
+  assert.equal((await call('get_shopping_list',{},keyB)).structuredContent.count,0)
+  assert.equal((await call('delete_shopping_item',{item_id:'i1'},keyB)).isError,true)
+  assert.equal((await call('clear_checked_items',{})).structuredContent.deleted,1)
+  assert.equal((await call('delete_shopping_item',{item_id:'i1'})).structuredContent.deleted,true)
+  assert.equal((await call('get_shopping_list',{})).structuredContent.count,0)
+  assert.equal((await del(`/users/${a.localId}/mcpKeys/${agent.localId}`,a.idToken)).status,200)
+  assert.equal((await get('/households/'+ha+'/shared/courses',agent.idToken)).status,403)
 })

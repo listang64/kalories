@@ -32,8 +32,9 @@ interface Group {
 }
 
 function groupByAisle(items: ShoppingItem[]): Group[] {
-  const pending = items.filter((item) => item.aisle === null)
-  const sorted = AISLES.map((aisle) => ({ ...aisle, items: items.filter((item) => item.aisle === aisle.id) })).filter(
+  const ordered = [...items.filter((item) => !item.checked), ...items.filter((item) => item.checked)]
+  const pending = ordered.filter((item) => item.aisle === null)
+  const sorted = AISLES.map((aisle) => ({ ...aisle, items: ordered.filter((item) => item.aisle === aisle.id) })).filter(
     (group) => group.items.length > 0,
   )
   if (pending.length === 0) return sorted
@@ -45,6 +46,7 @@ export function ShoppingScreen({ me, partner, items, denied }: Props) {
   const [clearing, setClearing] = useState(false)
   const showToast = useAppStore((s) => s.showToast)
   const fail = (error: unknown) => showToast(sharedErrorMessage(error))
+  const checked = items.filter((item) => item.checked)
 
   const add = (text: string, quantity: string) => {
     const names = splitNames(text)
@@ -60,6 +62,11 @@ export function ShoppingScreen({ me, partner, items, denied }: Props) {
         <p className="label flex-1">
           {items.length} article{items.length > 1 ? 's' : ''}
         </p>
+        {checked.length > 0 && (
+          <button type="button" onClick={() => clearShoppingItems(checked.map((item) => item.id)).catch(fail)} className="mr-4 h-8 text-[14px] text-accent">
+            Retirer les cochés ({checked.length})
+          </button>
+        )}
         {items.length > 0 && (
           <button type="button" onClick={() => setClearing(true)} className="h-8 text-[14px] text-text-2">
             Vider la liste

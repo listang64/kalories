@@ -61,12 +61,12 @@ test('clé obligatoire, faux secret, propriétaire différent, révocation',asyn
   assert.equal((await f.rpc('tools/list')).status,401)
   assert.equal(f.records.size,0)
 })
-test('initialize et découverte de cinq outils authentifiés',async()=>{
+test('initialize et découverte des outils authentifiés',async()=>{
   const f=fixture()
   const init=await (await f.rpc('initialize',{protocolVersion:'2025-11-25'})).json()
   assert.equal(init.result.protocolVersion,'2025-11-25')
   const listing=await (await f.rpc('tools/list')).json()
-  assert.deepEqual(listing.result.tools.map(x=>x.name),['get_day','add_meal','update_meal','delete_meal','set_daily_energy'])
+  assert.deepEqual(listing.result.tools.map(x=>x.name),['get_day','add_meal','update_meal','delete_meal','set_daily_energy','get_shopping_list','add_shopping_items','update_shopping_item','delete_shopping_item','clear_checked_items'])
   assert.equal((await f.rpc('tools/list',{},key,{origin:'https://other.invalid'})).status,403)
 })
 test('repas ajouté une seule fois même après un nouvel appel',async()=>{

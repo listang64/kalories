@@ -19,12 +19,25 @@ const itemSchema = schema({
   protein100:num(100,'Protéines en g pour 100 g'),
   confidence:{type:'string',enum:CONFIDENCE,description:'Précision de l’estimation; basse si valeur incertaine'}
 },['name','grams','kcal100','carbs100','fat100','protein100','confidence'])
+const shoppingFields = {
+  name:textSchema(120,'Nom du produit'),
+  quantity:{type:'number',exclusiveMinimum:0,maximum:10000,description:'Quantité, par défaut 1'},
+  unit:textSchema(20,'Unité courte facultative : g, kg, ml, L, pièce, paquet…'),
+  category:textSchema(40,'Rayon facultatif : fruits, légumes, frais, épicerie, boissons, surgelés, hygiène, entretien…'),
+  note:textSchema(200,'Précision facultative (marque, variété…)'),
+}
+const shoppingSchema = schema(shoppingFields,['name'])
 const tools = [
   {name:'get_day',description:'Consulter les aliments, apports et dépenses enregistrés pour une journée du profil lié. Pas de données des autres comptes.',inputSchema:schema({date:dateSchema}),annotations:{readOnlyHint:true,openWorldHint:false}},
   {name:'add_meal',description:'Ajouter un repas réellement consommé au profil lié. Quantités et valeurs pour 100 g; signaler les estimations. Utiliser une référence unique stable pour chaque repas, conserver la même en cas de réessai. Ne pas enregistrer un repas hypothétique.',inputSchema:schema({date:dateSchema,type:{type:'string',enum:TYPES},note:textSchema(500,'Note facultative'),request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['type','request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
   {name:'update_meal',description:'Corriger uniquement un repas créé par cette clé. Utiliser son id retourné par get_day (modifiable=true). Envoyer uniquement les champs à corriger ; items remplace la liste complète des aliments. Les totaux sont recalculés automatiquement.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas retourné par get_day'),date:{...dateSchema,description:'Nouvelle date YYYY-MM-DD. Omettre pour conserver la date actuelle.'},type:{type:'string',enum:TYPES},note:textSchema(500,'Note'),items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'delete_meal',description:'Supprimer uniquement un repas créé par cette clé, identifié par son id retourné par get_day (modifiable=true). Utiliser seulement sur demande de correction ou suppression du propriétaire. Ne jamais supprimer un repas manuel.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas à supprimer')},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'set_daily_energy',description:'Enregistrer ou corriger les mesures de dépense énergétique du jour. Valeurs absolues, pas des incréments. Indiquer uniquement les valeurs connues; ne pas inventer. La dépense totale inclut déjà la dépense active et au repos.',inputSchema:schema({date:dateSchema,totalKcal:num(20000,'Dépense énergétique totale de la journée'),activeKcal:num(15000,'Calories actives'),restingKcal:num(12000,'Calories au repos'),steps:{type:'integer',minimum:0,maximum:120000},source:textSchema(100,'Source des valeurs, par ex. Apple Santé ou estimation déclarée')},['source']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'get_shopping_list',description:'Consulter la liste de courses du foyer du profil lié (la même que dans l’app Kalories). Pas d’accès aux autres foyers. Lire la liste avant d’ajouter pour éviter les doublons.',inputSchema:schema({include_checked:{type:'boolean',description:'Inclure les articles déjà cochés (achetés). Par défaut : true.'}}),annotations:{readOnlyHint:true,openWorldHint:false}},
+  {name:'add_shopping_items',description:'Ajouter des produits à la liste de courses du foyer du profil lié. Vérifier d’abord les doublons avec get_shopping_list. Utiliser un request_id unique et stable, conservé en cas de réessai. Un article non coché de même nom et même unité est complété (quantités additionnées) au lieu d’être dupliqué.',inputSchema:schema({request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:50,items:shoppingSchema}},['request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'update_shopping_item',description:'Corriger un article de la liste de courses du foyer du profil lié, identifié par son id exact retourné par get_shopping_list. Envoyer uniquement les champs à corriger ; checked=true marque l’article comme acheté.',inputSchema:schema({item_id:textSchema(160,'ID exact de l’article retourné par get_shopping_list'),...shoppingFields,checked:{type:'boolean',description:'Article acheté (coché) ou non'}},['item_id']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'delete_shopping_item',description:'Supprimer un article de la liste de courses du foyer du profil lié, identifié par son id exact retourné par get_shopping_list. Seulement sur demande du propriétaire.',inputSchema:schema({item_id:textSchema(160,'ID exact de l’article à supprimer')},['item_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
+  {name:'clear_checked_items',description:'Retirer de la liste de courses du foyer du profil lié tous les articles cochés (achetés). Retourne le nombre d’articles retirés.',inputSchema:schema({}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
 ]
 class Failure extends Error { constructor(message, status=400){super(message);this.status=status} }
 const check = (v,m) => {if(!v)throw new Failure(m)}
@@ -139,16 +152,140 @@ class Store {
     await this.commit([{delete:this.name(path),currentDocument:{updateTime:doc.updateTime}}])
     return {id,deleted:true}
   }
+  async listDoc(){
+    const profile=await this.get()
+    const hid=profile?.householdId
+    if(typeof hid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(hid))throw new Failure('Aucun foyer lié à ce profil : la liste de courses est indisponible',404)
+    const path=`/households/${hid}/shared/courses`
+    const doc=await this.call(path)
+    return {path,name:`projects/${PROJECT}/databases/(default)/documents${path}`,updateTime:doc?.updateTime??null,items:unfields(doc?.fields).items??{}}
+  }
+  async editList(change){
+    for(let attempt=0;attempt<4;attempt++){
+      const list=await this.listDoc()
+      const {writes,result}=change(list)
+      if(!writes)return result
+      const paths=Object.keys(writes).map(itemPath)
+      const write=list.updateTime
+        ?{update:{name:list.name,fields:{items:{mapValue:{fields:fields(Object.fromEntries(Object.entries(writes).filter(([,v])=>v)))}}}},updateMask:{fieldPaths:paths},currentDocument:{updateTime:list.updateTime}}
+        :{update:{name:list.name,fields:fields({items:Object.fromEntries(Object.entries(writes).filter(([,v])=>v))})},currentDocument:{exists:false}}
+      try{await this.commit([write]);return result}
+      catch(e){if(![409,400].includes(e.status)||attempt===3)throw e}
+    }
+  }
   async setEnergy(date,values){
     const path='dailyEnergy/'+date
     await this.commit([{update:{name:this.name(path),fields:fields(values)},updateMask:{fieldPaths:Object.keys(values)},updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]}])
     return this.get(path)
   }
 }
+const itemPath=id=>'items.`'+id+'`'
+const AISLE_WORDS=[['produce',/fruit|legume|primeur/],['fresh',/frais|cremerie|laitier|fromage|viande|boucherie|poisson|charcut|traiteur|surgel/],['cleaning',/entretien|menage|nettoy|lessive/],['nonfood',/hygiene|beaute|soin|non.alimentaire|pharma|bebe|animal/],['grocery',/epicerie|boisson|conserve|cereale|petit.dejeuner|sucre|sale|boulangerie|pain|aperitif|condiment/]]
+const AISLE_LABELS={produce:'Fruits et légumes',fresh:'Frais',nonfood:'Non alimentaire',grocery:'Épicerie',cleaning:'Produits d’entretien',other:'Autre'}
+export const normalizeName=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim()
+export function aisleOf(category){const c=normalizeName(category);return (AISLE_WORDS.find(([,re])=>re.test(c))??['other'])[0]}
+const UNITS={g:'g',gr:'g',gramme:'g',grammes:'g',kg:'kg',ml:'ml',cl:'cl',l:'L',litre:'L',litres:'L',piece:'pièce',pieces:'pièce',pcs:'pièce',paquet:'paquet',paquets:'paquet',boite:'boîte',boites:'boîte',bouteille:'bouteille',bouteilles:'bouteille',sachet:'sachet',sachets:'sachet',pot:'pot',pots:'pot'}
+export const unitKey=u=>{const k=normalizeName(u??'').replace(/\.$/,'');return UNITS[k]??k}
+export function parseQuantity(text){
+  const t=(text??'').trim()
+  if(!t)return {quantity:1,unit:null,text:''}
+  const m=/^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t)
+  if(!m)return {quantity:null,unit:null,text:t}
+  return {quantity:Number(m[1].replace(',','.')),unit:m[2].trim()?unitKey(m[2]):null,text:t}
+}
+export function formatQuantity(quantity,unit){
+  const n=Math.round(quantity*1000)/1000
+  if(!unit)return n===1?'':String(n).replace('.',',')
+  return `${String(n).replace('.',',')} ${unit}`
+}
+function shoppingView(id,v){
+  const q=parseQuantity(v.quantity)
+  return {id,name:v.name,quantity:q.quantity,unit:q.unit,quantity_text:q.text,checked:v.checked===true,...(v.aisle?{category:AISLE_LABELS[v.aisle]??v.aisle}:{}),...(v.note?{note:v.note}:{}),source:v.source==='mcp'?'mcp':'app',createdAt:v.createdAt??null,order:typeof v.order==='number'?v.order:0}
+}
+function shoppingInput(i,partial=false){
+  strictObject(i,Object.keys(shoppingFields))
+  const out={}
+  if(i.name!==undefined||!partial)out.name=clean(i.name,120,'produit')
+  if(i.quantity!==undefined)out.quantity=finite(i.quantity,0.001,10000,'quantité')
+  if(i.unit!==undefined){const u=clean(i.unit,20,'unité',true);out.unit=u?unitKey(u):null}
+  if(i.category!==undefined)out.aisle=aisleOf(clean(i.category,40,'rayon',true))
+  if(i.note!==undefined)out.note=clean(i.note,200,'note',true)
+  return out
+}
+const itemId=id=>{check(typeof id==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(id),'Identifiant d’article invalide');return id}
+const nowIso=()=>new Date().toISOString()
+async function shopping(name,args,db){
+  if(name==='get_shopping_list'){
+    if(args.include_checked!==undefined)check(typeof args.include_checked==='boolean','include_checked : booléen attendu')
+    const list=await db.listDoc()
+    const all=Object.entries(list.items).filter(([,v])=>v&&typeof v.name==='string').map(([id,v])=>shoppingView(id,v)).sort((a,b)=>a.order-b.order)
+    const items=(args.include_checked===false?all.filter(x=>!x.checked):all).map(({order,...x})=>x)
+    return {items,count:items.length,unchecked_count:all.filter(x=>!x.checked).length}
+  }
+  if(name==='add_shopping_items'){
+    check(typeof args.request_id==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(args.request_id),'Référence requise')
+    check(Array.isArray(args.items)&&args.items.length>=1&&args.items.length<=50,'Entre 1 et 50 articles requis')
+    const inputs=args.items.map(x=>shoppingInput(x))
+    const op='mcp_'+db.agent+'_'+args.request_id
+    return db.editList(list=>{
+      const items=structuredClone(list.items), writes={}, report=[], stamp=nowIso()
+      inputs.forEach((input,n)=>{
+        const id=`${op}_${n}`, quantity=input.quantity??1, unit=input.unit??null
+        if(items[id]){report.push({id,name:items[id].name,status:'deja_ajoute'});return}
+        const merged=Object.entries(items).find(([,v])=>v&&Array.isArray(v.mcpOps)&&v.mcpOps.includes(id))
+        if(merged){report.push({id:merged[0],name:merged[1].name,status:'deja_fusionne'});return}
+        const target=Object.entries(items).find(([,v])=>{if(!v||v.checked===true||typeof v.name!=='string'||normalizeName(v.name)!==normalizeName(input.name))return false;const q=parseQuantity(v.quantity);return q.quantity!==null&&q.unit===unit})
+        if(target){
+          const [tid,v]=target, total=parseQuantity(v.quantity).quantity+quantity
+          items[tid]={...v,quantity:formatQuantity(total,unit),mcpOps:[...(Array.isArray(v.mcpOps)?v.mcpOps:[]),id].slice(-40),updatedAt:stamp,...(input.note&&!v.note?{note:input.note}:{})}
+          writes[tid]=items[tid]
+          report.push({id:tid,name:v.name,status:'fusionne',quantity:total,unit})
+          return
+        }
+        items[id]={name:input.name,quantity:formatQuantity(quantity,unit),addedBy:db.owner,order:Date.now()+n,checked:false,source:'mcp',createdAt:stamp,updatedAt:stamp,...(input.aisle?{aisle:input.aisle}:{}),...(input.note?{note:input.note}:{})}
+        writes[id]=items[id]
+        report.push({id,name:input.name,status:'cree',quantity,unit})
+      })
+      const result={items:report,unchecked_count:Object.values(items).filter(v=>v&&v.checked!==true).length}
+      return {writes:Object.keys(writes).length?writes:null,result}
+    })
+  }
+  if(name==='update_shopping_item'){
+    const id=itemId(args.item_id)
+    const {item_id,checked,...rest}=args
+    const patch=shoppingInput(rest,true)
+    if(checked!==undefined){check(typeof checked==='boolean','checked : booléen attendu');patch.checked=checked}
+    check(Object.keys(patch).length>0,'Au moins un champ à corriger est requis')
+    return db.editList(list=>{
+      const old=list.items[id]
+      if(!old||typeof old.name!=='string')throw new Failure('Article introuvable dans la liste de courses de ce foyer',404)
+      const next={...old,updatedAt:nowIso()}
+      if(patch.name!==undefined){next.name=patch.name;if(normalizeName(patch.name)!==normalizeName(old.name)&&patch.aisle===undefined)delete next.aisle}
+      if(patch.quantity!==undefined||patch.unit!==undefined){const q=parseQuantity(old.quantity);next.quantity=formatQuantity(patch.quantity??q.quantity??1,patch.unit!==undefined?patch.unit:q.unit)}
+      if(patch.aisle!==undefined)next.aisle=patch.aisle
+      if(patch.note!==undefined){if(patch.note)next.note=patch.note;else delete next.note}
+      if(patch.checked!==undefined)next.checked=patch.checked
+      return {writes:{[id]:next},result:{item:(({order,...x})=>x)(shoppingView(id,next)),updated:true}}
+    })
+  }
+  if(name==='delete_shopping_item'){
+    const id=itemId(args.item_id)
+    return db.editList(list=>{
+      if(!list.items[id])throw new Failure('Article introuvable dans la liste de courses de ce foyer',404)
+      return {writes:{[id]:null},result:{id,deleted:true}}
+    })
+  }
+  return db.editList(list=>{
+    const ids=Object.entries(list.items).filter(([,v])=>v&&v.checked===true).map(([id])=>id)
+    return {writes:ids.length?Object.fromEntries(ids.map(id=>[id,null])):null,result:{deleted:ids.length}}
+  })
+}
+const SHOPPING=['get_shopping_list','add_shopping_items','update_shopping_item','delete_shopping_item','clear_checked_items']
 function canonical(v){if(Array.isArray(v))return v.map(canonical);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v}
 async function invoke(name,args,db){
   const def=tools.find(t=>t.name===name);check(def,'Outil inconnu')
   strictObject(args,Object.keys(def.inputSchema.properties))
+  if(SHOPPING.includes(name))return shopping(name,args,db)
   if(name==='delete_meal')return db.deleteMeal(args.meal_id)
   if(name==='update_meal'){
     const patch={}
@@ -207,8 +344,8 @@ export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args
   if(id===undefined)return new Response(null,{status:202,headers:{'cache-control':'no-store'}})
   const params=message.params??{}
   switch(message.method){
-    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.1.0'}})
-    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.1.0'}})
+    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.2.0'}})
+    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.2.0'}})
     case 'ping':return rpc(id,{})
     case 'tools/list':return rpc(id,{tools})
     case 'tools/call':
