@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aisleOf, formatQuantity, handle, normalizeName, parseQuantity } from './server.mjs'
+import { aisleOf, formatQuantity, handle, normalizeName, parseQuantity, shoppingProductKey } from './server.mjs'
 
 const owner='owner123', agent='agent123', hid='foyer-test'
 const keyFor=(o,login,password)=>`kal_mcp_${o}.${login}.${password}`
@@ -68,41 +68,52 @@ test('conversion quantités, unités, rayons et noms',()=>{
   assert.equal(formatQuantity(1,null),'')
   assert.equal(formatQuantity(2.5,'kg'),'2,5 kg')
   assert.equal(normalizeName('  Pâtes  Complètes '),'pates completes')
+  assert.equal(shoppingProductKey('Œufs'),shoppingProductKey('oeuf'))
+  assert.equal(shoppingProductKey('POMMES de terre'),shoppingProductKey('pomme de terre'))
+  assert.equal(shoppingProductKey('poireaux'),shoppingProductKey('poireau'))
   assert.equal(aisleOf('Fruits'),'produce');assert.equal(aisleOf('surgelés'),'fresh');assert.equal(aisleOf('Boissons'),'grocery');assert.equal(aisleOf('hygiène'),'nonfood');assert.equal(aisleOf('bricolage'),'other')
 })
 
-test('liste vide puis ajout idempotent, fusion et doublons',async()=>{
+test('liste vide : pas de doublon ni d’addition de quantité, même en cas de réessai',async()=>{
   const f=fixture()
   assert.deepEqual(await f.list(),{items:[],count:0,unchecked_count:0})
   const add={request_id:'courses-0001',items:[{name:'Lait',quantity:2,unit:'L',category:'frais'},{name:'Pommes',quantity:6},{name:'lait',quantity:1,unit:'l'}]}
   const r=(await f.call('add_shopping_items',add)).structuredContent
-  assert.deepEqual(r.items.map(i=>i.status),['cree','cree','fusionne'])
+  assert.deepEqual(r.items.map(i=>i.status),['cree','cree','deja_present'])
   assert.equal(r.unchecked_count,2)
   const again=(await f.call('add_shopping_items',add)).structuredContent
-  assert.deepEqual(again.items.map(i=>i.status),['deja_ajoute','deja_ajoute','deja_fusionne'])
+  assert.deepEqual(again.items.map(i=>i.status),['deja_ajoute','deja_ajoute','deja_present'])
   let l=await f.list()
   assert.equal(l.count,2)
   const lait=l.items.find(i=>i.name==='Lait')
-  assert.deepEqual([lait.quantity,lait.unit,lait.quantity_text,lait.category,lait.source,lait.checked],[3,'L','3 L','Frais','mcp',false])
-  const more=(await f.call('add_shopping_items',{request_id:'courses-0002',items:[{name:'LAIT',quantity:1,unit:'L'},{name:'Lait',quantity:500,unit:'ml'}]})).structuredContent
-  assert.deepEqual(more.items.map(i=>i.status),['fusionne','cree'])
+  assert.deepEqual([lait.quantity,lait.unit,lait.quantity_text,lait.category,lait.source,lait.checked],[2,'L','2 L','Frais','mcp',false])
+  const more=(await f.call('add_shopping_items',{request_id:'courses-0002',items:[{name:'LAIT',quantity:1,unit:'L'},{name:'Lait',quantity:500,unit:'ml'},{name:'Pomme',quantity:1}]})).structuredContent
+  assert.deepEqual(more.items.map(i=>i.status),['deja_present','deja_present','deja_present'])
   l=await f.list()
-  assert.equal(l.items.find(i=>i.id===lait.id).quantity,4)
-  assert.equal(l.count,3)
+  assert.equal(l.items.find(i=>i.id===lait.id).quantity,2)
+  assert.equal(l.items.find(i=>i.name==='Pommes').quantity,6)
+  assert.equal(l.count,2)
+  // Explicit quantity update sets absolute amount, not an increment.
+  assert.equal((await f.call('update_shopping_item',{item_id:lait.id,quantity:3})).structuredContent.item.quantity,3)
+  assert.equal((await f.call('update_shopping_item',{item_id:lait.id,name:'Pomme'})).isError,true)
+  assert.equal((await f.list()).count,2)
 })
 
-test('article coché : nouvelle ligne, update, include_checked, clear',async()=>{
+test('article coché : aucune nouvelle ligne, correction et retrait des cochés',async()=>{
   const f=fixture()
   const created=(await f.call('add_shopping_items',{request_id:'courses-0003',items:[{name:'Café'}]})).structuredContent.items[0]
   assert.equal((await f.call('update_shopping_item',{item_id:created.id,checked:true})).structuredContent.item.checked,true)
-  const next=(await f.call('add_shopping_items',{request_id:'courses-0004',items:[{name:'café'}]})).structuredContent
-  assert.equal(next.items[0].status,'cree')
-  assert.equal((await f.call('get_shopping_list',{include_checked:false})).structuredContent.count,1)
-  const fixed=(await f.call('update_shopping_item',{item_id:next.items[0].id,quantity:2,unit:'paquet',note:'moulu'})).structuredContent.item
-  assert.deepEqual([fixed.quantity_text,fixed.note],['2 paquet','moulu'])
-  assert.equal((await f.call('clear_checked_items',{})).structuredContent.deleted,1)
-  assert.equal((await f.call('clear_checked_items',{})).structuredContent.deleted,0)
+  const next=(await f.call('add_shopping_items',{request_id:'courses-0004',items:[{name:'cafe',quantity:2,unit:'paquet'}]})).structuredContent
+  assert.equal(next.items[0].status,'deja_present')
+  assert.equal(next.items[0].id,created.id)
+  assert.equal((await f.call('get_shopping_list',{include_checked:false})).structuredContent.count,0)
   assert.equal((await f.list()).count,1)
+  const fixed=(await f.call('update_shopping_item',{item_id:created.id,quantity:2,unit:'paquet',note:'moulu',checked:false})).structuredContent.item
+  assert.deepEqual([fixed.quantity_text,fixed.note,fixed.checked],['2 paquet','moulu',false])
+  assert.equal((await f.call('clear_checked_items',{})).structuredContent.deleted,0)
+  assert.equal((await f.call('update_shopping_item',{item_id:created.id,checked:true})).structuredContent.item.checked,true)
+  assert.equal((await f.call('clear_checked_items',{})).structuredContent.deleted,1)
+  assert.equal((await f.list()).count,0)
 })
 
 test('update et delete : id valide, id inexistant, entrées invalides',async()=>{
@@ -141,4 +152,15 @@ test('tools/list expose les dix outils',async()=>{
   })
   const names=(await r.json()).result.tools.map(t=>t.name)
   assert.deepEqual(names.slice(5),['get_shopping_list','add_shopping_items','update_shopping_item','delete_shopping_item','clear_checked_items'])
+})
+
+test('deux ajouts simultanés du même produit : le second est ignoré',async()=>{
+  const f=fixture()
+  const a={request_id:'courses-race-a',items:[{name:'Bananes',quantity:2}]}
+  const b={request_id:'courses-race-b',items:[{name:'banane',quantity:7,unit:'pièce'}]}
+  const results=await Promise.all([f.call('add_shopping_items',a),f.call('add_shopping_items',b)])
+  assert.deepEqual(results.map(r=>r.structuredContent.items[0].status).sort(),['cree','deja_present'])
+  const list=await f.list()
+  assert.equal(list.count,1)
+  assert.ok([2,7].includes(list.items[0].quantity))
 })

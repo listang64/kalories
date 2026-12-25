@@ -15,7 +15,7 @@ Les outils:
 - `update_meal`: corrige une entrée créée par la même clé, via son `meal_id` retourné par `get_day` (`modifiable: true`). Champs omis conservés ; `items` remplace la liste entière et recalcule les totaux.
 - `delete_meal`: supprime uniquement une entrée créée par la même clé via son identifiant exact.
 - `get_shopping_list`: liste de courses du foyer du profil lié, la même que dans l'app (id, nom, quantité, unité, coché, rayon, note, source, date de création). `include_checked:false` masque les articles cochés.
-- `add_shopping_items`: ajoute 1 à 50 produits avec un `request_id` stable. Un réessai identique ne crée et ne fusionne rien de plus. Un article non coché de même nom (casse et accents ignorés) et même unité est complété (quantités additionnées) ; si l'existant est coché, une nouvelle ligne est créée.
+- `add_shopping_items`: ajoute 1 à 50 produits avec un `request_id` stable. Un réessai identique ne crée rien de plus. Un produit déjà présent (casse, accents et pluriels usuels normalisés), coché ou non, quelle que soit sa quantité ou son unité, est ignoré sans modification (statut `deja_present`). Pour modifier une quantité, utiliser explicitement `update_shopping_item`. Les synonymes ou variantes de marque nécessitent une vérification sémantique par l’assistant.
 - `update_shopping_item` / `delete_shopping_item`: corrige (nom, quantité, unité, rayon, note, coché) ou supprime un article par son id exact ; erreur claire s'il est introuvable.
 - `clear_checked_items`: retire tous les articles cochés.
 - `set_daily_energy`: enregistre les kcal totales, actives, au repos et/ou le nombre de pas, avec source. Ce sont des valeurs absolues; les mesures absentes sont conservées.

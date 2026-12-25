@@ -34,7 +34,7 @@ const tools = [
   {name:'delete_meal',description:'Supprimer uniquement un repas créé par cette clé, identifié par son id retourné par get_day (modifiable=true). Utiliser seulement sur demande de correction ou suppression du propriétaire. Ne jamais supprimer un repas manuel.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas à supprimer')},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'set_daily_energy',description:'Enregistrer ou corriger les mesures de dépense énergétique du jour. Valeurs absolues, pas des incréments. Indiquer uniquement les valeurs connues; ne pas inventer. La dépense totale inclut déjà la dépense active et au repos.',inputSchema:schema({date:dateSchema,totalKcal:num(20000,'Dépense énergétique totale de la journée'),activeKcal:num(15000,'Calories actives'),restingKcal:num(12000,'Calories au repos'),steps:{type:'integer',minimum:0,maximum:120000},source:textSchema(100,'Source des valeurs, par ex. Apple Santé ou estimation déclarée')},['source']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
   {name:'get_shopping_list',description:'Consulter la liste de courses du foyer du profil lié (la même que dans l’app Kalories). Pas d’accès aux autres foyers. Lire la liste avant d’ajouter pour éviter les doublons.',inputSchema:schema({include_checked:{type:'boolean',description:'Inclure les articles déjà cochés (achetés). Par défaut : true.'}}),annotations:{readOnlyHint:true,openWorldHint:false}},
-  {name:'add_shopping_items',description:'Ajouter des produits à la liste de courses du foyer du profil lié. Vérifier d’abord les doublons avec get_shopping_list. Utiliser un request_id unique et stable, conservé en cas de réessai. Un article non coché de même nom et même unité est complété (quantités additionnées) au lieu d’être dupliqué.',inputSchema:schema({request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:50,items:shoppingSchema}},['request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'add_shopping_items',description:'Ajouter des produits à la liste de courses du foyer du profil lié. Vérifier d’abord les doublons avec get_shopping_list. Utiliser un request_id unique et stable, conservé en cas de réessai. Si un produit de même nom normalisé existe déjà, même coché ou avec une autre quantité/unité, il est ignoré sans changement. Utiliser update_shopping_item uniquement pour une correction demandée.',inputSchema:schema({request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:50,items:shoppingSchema}},['request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
   {name:'update_shopping_item',description:'Corriger un article de la liste de courses du foyer du profil lié, identifié par son id exact retourné par get_shopping_list. Envoyer uniquement les champs à corriger ; checked=true marque l’article comme acheté.',inputSchema:schema({item_id:textSchema(160,'ID exact de l’article retourné par get_shopping_list'),...shoppingFields,checked:{type:'boolean',description:'Article acheté (coché) ou non'}},['item_id']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
   {name:'delete_shopping_item',description:'Supprimer un article de la liste de courses du foyer du profil lié, identifié par son id exact retourné par get_shopping_list. Seulement sur demande du propriétaire.',inputSchema:schema({item_id:textSchema(160,'ID exact de l’article à supprimer')},['item_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'clear_checked_items',description:'Retirer de la liste de courses du foyer du profil lié tous les articles cochés (achetés). Retourne le nombre d’articles retirés.',inputSchema:schema({}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
@@ -183,6 +183,12 @@ const itemPath=id=>'items.`'+id+'`'
 const AISLE_WORDS=[['produce',/fruit|legume|primeur/],['fresh',/frais|cremerie|laitier|fromage|viande|boucherie|poisson|charcut|traiteur|surgel/],['cleaning',/entretien|menage|nettoy|lessive/],['nonfood',/hygiene|beaute|soin|non.alimentaire|pharma|bebe|animal/],['grocery',/epicerie|boisson|conserve|cereale|petit.dejeuner|sucre|sale|boulangerie|pain|aperitif|condiment/]]
 const AISLE_LABELS={produce:'Fruits et légumes',fresh:'Frais',nonfood:'Non alimentaire',grocery:'Épicerie',cleaning:'Produits d’entretien',other:'Autre'}
 export const normalizeName=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim()
+// Align common French plurals with the app, plus accents, ligatures and
+// punctuation. Quantities/units and checked state never affect identity.
+export function shoppingProductKey(name){
+  return normalizeName(name).replace(/œ/g,'oe').replace(/æ/g,'ae').replace(/[’'\-‐‑–—]+/g,' ')
+    .split(/\s+/).filter(Boolean).map(word=>word.replace(/(eau|eu)x$/,'$1').replace(/s$/,'')).join(' ')
+}
 export function aisleOf(category){const c=normalizeName(category);return (AISLE_WORDS.find(([,re])=>re.test(c))??['other'])[0]}
 const UNITS={g:'g',gr:'g',gramme:'g',grammes:'g',kg:'kg',ml:'ml',cl:'cl',l:'L',litre:'L',litres:'L',piece:'pièce',pieces:'pièce',pcs:'pièce',paquet:'paquet',paquets:'paquet',boite:'boîte',boites:'boîte',bouteille:'bouteille',bouteilles:'bouteille',sachet:'sachet',sachets:'sachet',pot:'pot',pots:'pot'}
 export const unitKey=u=>{const k=normalizeName(u??'').replace(/\.$/,'');return UNITS[k]??k}
@@ -234,12 +240,11 @@ async function shopping(name,args,db){
         if(items[id]){report.push({id,name:items[id].name,status:'deja_ajoute'});return}
         const merged=Object.entries(items).find(([,v])=>v&&Array.isArray(v.mcpOps)&&v.mcpOps.includes(id))
         if(merged){report.push({id:merged[0],name:merged[1].name,status:'deja_fusionne'});return}
-        const target=Object.entries(items).find(([,v])=>{if(!v||v.checked===true||typeof v.name!=='string'||normalizeName(v.name)!==normalizeName(input.name))return false;const q=parseQuantity(v.quantity);return q.quantity!==null&&q.unit===unit})
+        const target=Object.entries(items).find(([,v])=>v&&typeof v.name==='string'&&shoppingProductKey(v.name)===shoppingProductKey(input.name))
         if(target){
-          const [tid,v]=target, total=parseQuantity(v.quantity).quantity+quantity
-          items[tid]={...v,quantity:formatQuantity(total,unit),mcpOps:[...(Array.isArray(v.mcpOps)?v.mcpOps:[]),id].slice(-40),updatedAt:stamp,...(input.note&&!v.note?{note:input.note}:{})}
-          writes[tid]=items[tid]
-          report.push({id:tid,name:v.name,status:'fusionne',quantity:total,unit})
+          const [tid,v]=target
+          const q=parseQuantity(v.quantity)
+          report.push({id:tid,name:v.name,status:'deja_present',quantity:q.quantity,unit:q.unit,checked:v.checked===true})
           return
         }
         items[id]={name:input.name,quantity:formatQuantity(quantity,unit),addedBy:db.owner,order:Date.now()+n,checked:false,source:'mcp',createdAt:stamp,updatedAt:stamp,...(input.aisle?{aisle:input.aisle}:{}),...(input.note?{note:input.note}:{})}
@@ -260,7 +265,10 @@ async function shopping(name,args,db){
       const old=list.items[id]
       if(!old||typeof old.name!=='string')throw new Failure('Article introuvable dans la liste de courses de ce foyer',404)
       const next={...old,updatedAt:nowIso()}
-      if(patch.name!==undefined){next.name=patch.name;if(normalizeName(patch.name)!==normalizeName(old.name)&&patch.aisle===undefined)delete next.aisle}
+      if(patch.name!==undefined){
+        if(shoppingProductKey(patch.name)!==shoppingProductKey(old.name)&&Object.entries(list.items).some(([other,v])=>other!==id&&v&&typeof v.name==='string'&&shoppingProductKey(v.name)===shoppingProductKey(patch.name)))throw new Failure('Ce produit est déjà dans la liste. Aucun article modifié.',409)
+        next.name=patch.name;if(normalizeName(patch.name)!==normalizeName(old.name)&&patch.aisle===undefined)delete next.aisle
+      }
       if(patch.quantity!==undefined||patch.unit!==undefined){const q=parseQuantity(old.quantity);next.quantity=formatQuantity(patch.quantity??q.quantity??1,patch.unit!==undefined?patch.unit:q.unit)}
       if(patch.aisle!==undefined)next.aisle=patch.aisle
       if(patch.note!==undefined){if(patch.note)next.note=patch.note;else delete next.note}
@@ -344,8 +352,8 @@ export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args
   if(id===undefined)return new Response(null,{status:202,headers:{'cache-control':'no-store'}})
   const params=message.params??{}
   switch(message.method){
-    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.2.0'}})
-    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.2.0'}})
+    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.0'}})
+    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.0'}})
     case 'ping':return rpc(id,{})
     case 'tools/list':return rpc(id,{tools})
     case 'tools/call':
