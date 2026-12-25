@@ -3,6 +3,7 @@ import { CameraSettings } from '../components/settings/CameraSettings'
 import { GeminiSettings } from '../components/settings/GeminiSettings'
 import { GoalSettings } from '../components/settings/GoalSettings'
 import { HouseholdSettings } from '../components/settings/HouseholdSettings'
+import { McpSettings } from '../components/settings/McpSettings'
 import { MacroSettings } from '../components/settings/MacroSettings'
 import { MenuSettings } from '../components/settings/MenuSettings'
 import { SignupCodes } from '../components/settings/SignupCodes'
@@ -23,6 +24,7 @@ export function SettingsScreen({ me, people }: Props) {
       <MacroSettings me={me} />
       <HouseholdSettings me={me} people={people} />
       <GeminiSettings />
+      <McpSettings key={me.uid} uid={me.uid} />
       <CameraSettings />
       <MenuSettings me={me} />
       {isAdmin(me.uid) && <SignupCodes />}

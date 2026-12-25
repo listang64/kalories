@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ActionSheet } from '../components/ActionSheet'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CorrectDialog } from '../components/day/CorrectDialog'
+import { DailyEnergy } from '../components/day/DailyEnergy'
 import { DayHeader } from '../components/day/DayHeader'
 import { MealGroup } from '../components/day/MealGroup'
 import { PlusIcon } from '../components/icons/PlusIcon'
@@ -72,6 +73,7 @@ export function DayDetailScreen({ me, people }: Props) {
         goal={goal}
       />
       <div className="-mx-5 mt-5 min-h-0 flex-1 overflow-y-auto px-5 pb-3">
+        {own && <DailyEnergy uid={me.uid} date={date} intake={totals.kcal} />}
         {meals.length === 0 ? (
           <p className="pt-10 text-center text-[15px] text-text-2">Aucun repas enregistré ce jour-là.</p>
         ) : (
