@@ -54,7 +54,7 @@ function Rules() {
       <summary className="cursor-pointer text-[16px] font-semibold text-text">Comment on joue ?</summary>
       <p className="mt-2">🧑‍🤝‍🧑 Les Civils partagent le même mot. Ils gagnent en éliminant tous les intrus.</p>
       <p className="mt-1">🕵️ Les Imposteurs ont un mot proche… sans savoir qu’ils sont imposteurs. Ils gagnent quand ils sont autant que les Civils.</p>
-      <p className="mt-1">🧳 Le Touriste n’a aucun mot. Éliminé, il peut gagner seul en devinant le mot des Civils.</p>
+      <p className="mt-1">🧳 Le Touriste n’a aucun mot. Éliminé avant la fin, il peut gagner seul en devinant le mot des Civils. S’il est encore en vie quand tous les Imposteurs sont éliminés, il gagne ses points avec les Civils.</p>
       <p className="mt-1">À chaque manche : un indice chacun à voix haute, un débat, puis le groupe désigne dans l’app le joueur éliminé.</p>
     </details>
   )

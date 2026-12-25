@@ -1,5 +1,6 @@
 import { CAMPS } from '../../lib/game/camps'
 import { powerById } from '../../lib/game/powers'
+import { hasWon, touristeSurvives } from '../../lib/game/engine'
 import { roundEvents } from '../../lib/game/rounds'
 import { winnerTitle } from '../../lib/game/scoring'
 import type { Game } from '../../lib/game/types'
@@ -7,9 +8,10 @@ import { BigButton, Hero, Panel, Stage } from './ui'
 
 export function EndScreen({ game, onReplay, onBoard }: { game: Game; onReplay: () => void; onBoard: () => void }) {
   const winner = game.winner ?? 'civil'
+  const tourist = game.players.find((player) => touristeSurvives(game, player))
   return (
     <Stage>
-      <Hero emoji={CAMPS[winner].emoji} title={winnerTitle(winner)} text={`Partie terminée en ${game.round} manche${game.round > 1 ? 's' : ''}.`} />
+      <Hero emoji={CAMPS[winner].emoji} title={winnerTitle(winner)} text={`${tourist ? `🧳 ${tourist.name}, le Touriste, gagne aussi ! ` : ''}Partie terminée en ${game.round} manche${game.round > 1 ? 's' : ''}.`} />
       <Panel className="grid grid-cols-2 gap-3 text-center">
         <div>
           <p className="label text-text-2">Mot des civils</p>
@@ -28,7 +30,7 @@ export function EndScreen({ game, onReplay, onBoard }: { game: Game; onReplay: (
               <li key={player.seat} className="flex items-center gap-3 py-2.5">
                 <span className="text-[22px]">{CAMPS[player.camp].emoji}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block font-semibold ${player.camp === winner ? 'text-accent' : ''}`}>
+                  <span className={`block font-semibold ${hasWon(game, player) ? 'text-accent' : ''}`}>
                     {player.name} {player.alive ? '' : '✝︎'}
                   </span>
                   <span className="block text-[13px] text-text-2">

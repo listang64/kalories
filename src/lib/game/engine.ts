@@ -1,7 +1,7 @@
 import { CAMPS } from './camps'
 import { activePowers, type PowerContext } from './powers'
 import { dealRoles } from './roles'
-import type { Camp, Cause, Game, Settings } from './types'
+import type { Camp, Cause, Game, Player, Settings } from './types'
 import { sameWord } from './words'
 
 export const draft = (game: Game): Game => structuredClone(game)
@@ -63,19 +63,24 @@ function eliminate(ctx: PowerContext, seat: number, cause: Cause) {
 export function winnerOf(game: Game): Camp | null {
   const alive = game.players.filter((player) => player.alive)
   const count = (camp: Camp) => alive.filter((player) => player.camp === camp).length
-  const [civil, imposteur, touriste] = [count('civil'), count('imposteur'), count('touriste')]
-  if (imposteur + touriste === 0) return 'civil'
+  const [civil, imposteur] = [count('civil'), count('imposteur')]
+  if (imposteur === 0 && civil > 0) return 'civil'
   if (imposteur > 0 && civil <= imposteur) return 'imposteur'
   if (civil === 0) return imposteur > 0 ? 'imposteur' : 'touriste'
-  if (imposteur === 0 && alive.length <= 2) return 'touriste'
   return null
 }
 
+export const touristeSurvives = (game: Pick<Game, 'winner'>, player: Player) =>
+  game.winner === 'civil' && player.camp === 'touriste' && player.alive
+
+export const hasWon = (game: Pick<Game, 'winner'>, player: Player) => player.camp === game.winner || touristeSurvives(game, player)
+
 export function scoresOf(game: Game, winner: Camp): Record<number, number> {
+  const ended = { winner }
   return Object.fromEntries(
     game.players.map((player) => [
       player.seat,
-      (player.camp === winner ? game.settings.rewards[winner] : 0) + (game.bonuses[player.seat] ?? 0),
+      (hasWon(ended, player) ? game.settings.rewards[player.camp] : 0) + (game.bonuses[player.seat] ?? 0),
     ]),
   )
 }

@@ -1,4 +1,5 @@
 import { CAMPS } from './camps'
+import { hasWon } from './engine'
 import type { Camp, Game, Rewards } from './types'
 
 export const DEFAULT_REWARDS: Rewards = { civil: 2, imposteur: 10, touriste: 6, duel: 2, bouffon: 4 }
@@ -26,7 +27,7 @@ const keyOf = (name: string) => name.trim().toLowerCase()
 export function recordGame(board: BoardEntry[], game: Game): BoardEntry[] {
   const next = board.map((entry) => ({ ...entry }))
   for (const player of game.players) {
-    const won = player.camp === game.winner
+    const won = hasWon(game, player)
     let entry = next.find((item) => keyOf(item.name) === keyOf(player.name))
     if (!entry) {
       entry = { name: player.name, games: 0, wins: 0, points: 0 }
@@ -52,7 +53,7 @@ export function historyOf(game: Game): HistoryEntry {
       name: player.name,
       camp: player.camp,
       points: game.scores?.[player.seat] ?? 0,
-      won: player.camp === game.winner,
+      won: hasWon(game, player),
     })),
   }
 }
