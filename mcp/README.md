@@ -11,7 +11,7 @@ Serveur HTTPS stateless JSON-RPC / Streamable HTTP. La passerelle est accessible
 
 Les outils:
 - `get_day`: repas, calories et macronutriments, dépenses éventuellement renseignées, différence apports − dépenses.
-- `add_meal`: ajoute un repas avec aliments, poids, valeurs par 100 g, confiance et identifiant d'opération stable. Les réessais avec le même identifiant et contenu ne créent pas un doublon.
+- `add_meal`: ajoute un repas avec aliments, poids, valeurs par 100 g, confiance et identifiant d'opération stable. Les réessais avec le même identifiant et contenu ne créent pas un doublon. Jusqu’à 12 ingrédients par appel : pour respecter la limite de calcul des règles Firestore sans affaiblir leur validation, les grandes listes sont enregistrées atomiquement en lots de 3 maximum, dans le même type de repas. Le champ `meal_ids` contient les identifiants exacts de toutes les entrées créées ; utiliser `get_day` avant une modification et corriger chaque entrée par son ID. Ne pas réessayer un enregistrement déjà confirmé avec une nouvelle référence.
 - `update_meal`: corrige une entrée créée par la même clé, via son `meal_id` retourné par `get_day` (`modifiable: true`). Champs omis conservés ; `items` remplace la liste entière et recalcule les totaux.
 - `delete_meal`: supprime uniquement une entrée créée par la même clé via son identifiant exact.
 - `get_shopping_list`: liste de courses du foyer du profil lié, la même que dans l'app (id, nom, quantité, unité, coché, rayon, note, source, date de création). `include_checked:false` masque les articles cochés.

@@ -29,8 +29,8 @@ const shoppingFields = {
 const shoppingSchema = schema(shoppingFields,['name'])
 const tools = [
   {name:'get_day',description:'Consulter les aliments, apports et dépenses enregistrés pour une journée du profil lié. Pas de données des autres comptes.',inputSchema:schema({date:dateSchema}),annotations:{readOnlyHint:true,openWorldHint:false}},
-  {name:'add_meal',description:'Ajouter un repas réellement consommé au profil lié. Quantités et valeurs pour 100 g; signaler les estimations. Utiliser une référence unique stable pour chaque repas, conserver la même en cas de réessai. Ne pas enregistrer un repas hypothétique.',inputSchema:schema({date:dateSchema,type:{type:'string',enum:TYPES},note:textSchema(500,'Note facultative'),request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['type','request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
-  {name:'update_meal',description:'Corriger uniquement un repas créé par cette clé. Utiliser son id retourné par get_day (modifiable=true). Envoyer uniquement les champs à corriger ; items remplace la liste complète des aliments. Les totaux sont recalculés automatiquement.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas retourné par get_day'),date:{...dateSchema,description:'Nouvelle date YYYY-MM-DD. Omettre pour conserver la date actuelle.'},type:{type:'string',enum:TYPES},note:textSchema(500,'Note'),items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
+  {name:'add_meal',description:'Ajouter un repas réellement consommé au profil lié. Quantités et valeurs pour 100 g; signaler les estimations. Utiliser une référence unique stable pour chaque repas, conserver la même en cas de réessai. Ne pas enregistrer un repas hypothétique. Au-delà de 3 aliments, l’opération reste atomique mais crée plusieurs entrées liées au même type de repas ; meal_ids liste tous leurs identifiants. Relire get_day avant toute correction.',inputSchema:schema({date:dateSchema,type:{type:'string',enum:TYPES},note:textSchema(500,'Note facultative'),request_id:{type:'string',pattern:'^[A-Za-z0-9_-]{8,80}$',description:'Identifiant stable de cette opération, par exemple un UUID.'},items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['type','request_id','items']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+  {name:'update_meal',description:'Corriger uniquement un repas créé par cette clé. Utiliser son id retourné par get_day (modifiable=true). Envoyer uniquement les champs à corriger ; items remplace la liste complète des aliments. Les totaux sont recalculés automatiquement. Si plusieurs entrées sont renvoyées dans meal_ids, utiliser get_day et les IDs exacts pour corriger chaque entrée.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas retourné par get_day'),date:{...dateSchema,description:'Nouvelle date YYYY-MM-DD. Omettre pour conserver la date actuelle.'},type:{type:'string',enum:TYPES},note:textSchema(500,'Note'),items:{type:'array',minItems:1,maxItems:12,items:itemSchema}},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'delete_meal',description:'Supprimer uniquement un repas créé par cette clé, identifié par son id retourné par get_day (modifiable=true). Utiliser seulement sur demande de correction ou suppression du propriétaire. Ne jamais supprimer un repas manuel.',inputSchema:schema({meal_id:textSchema(220,'ID exact du repas à supprimer')},['meal_id']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}},
   {name:'set_daily_energy',description:'Enregistrer ou corriger les mesures de dépense énergétique du jour. Valeurs absolues, pas des incréments. Indiquer uniquement les valeurs connues; ne pas inventer. La dépense totale inclut déjà la dépense active et au repos.',inputSchema:schema({date:dateSchema,totalKcal:num(20000,'Dépense énergétique totale de la journée'),activeKcal:num(15000,'Calories actives'),restingKcal:num(12000,'Calories au repos'),steps:{type:'integer',minimum:0,maximum:120000},source:textSchema(100,'Source des valeurs, par ex. Apple Santé ou estimation déclarée')},['source']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
   {name:'get_shopping_list',description:'Consulter la liste de courses du foyer du profil lié (la même que dans l’app Kalories). Pas d’accès aux autres foyers. Lire la liste avant d’ajouter pour éviter les doublons.',inputSchema:schema({include_checked:{type:'boolean',description:'Inclure les articles déjà cochés (achetés). Par défaut : true.'}}),annotations:{readOnlyHint:true,openWorldHint:false}},
@@ -50,10 +50,22 @@ export function parisDate(now=new Date()){
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 function dateOf(d){if(d===undefined)return parisDate();check(typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d),'Date invalide');const t=new Date(d+'T00:00:00Z');check(Number.isFinite(t.getTime())&&t.toISOString().slice(0,10)===d&&d>='1900-01-01'&&d<=parisDate(),'Date invalide ou future');return d}
+const MAX_MEAL_PART_ITEMS=3
 const round1=n=>Math.round(n*10)/10
 export function mealTotals(items){
   const sum=items.reduce((s,i)=>({kcal:s.kcal+i.kcal100*(i.grams/100),carbs:s.carbs+i.carbs100*(i.grams/100),fat:s.fat+i.fat100*(i.grams/100),protein:s.protein+i.protein100*(i.grams/100)}),{kcal:0,carbs:0,fat:0,protein:0})
   return {kcal:Math.round(sum.kcal),carbs:round1(sum.carbs),fat:round1(sum.fat),protein:round1(sum.protein)}
+}
+// A single rule evaluation can reject five or more fully validated items.
+function equivalentMeal(old,expected){return old&&JSON.stringify(canonical(Object.fromEntries(Object.keys(expected).map(k=>[k,old[k]]))))===JSON.stringify(canonical(expected))}
+function summedParts(parts){return parts.reduce((s,p)=>({kcal:s.kcal+p.totals.kcal,carbs:round1(s.carbs+p.totals.carbs),fat:round1(s.fat+p.totals.fat),protein:round1(s.protein+p.totals.protein)}),{kcal:0,carbs:0,fat:0,protein:0})}
+function splitMeal(record){
+  const parts=[]
+  for(let offset=0;offset<record.items.length;offset+=MAX_MEAL_PART_ITEMS){
+    const items=record.items.slice(offset,offset+MAX_MEAL_PART_ITEMS)
+    parts.push({...record,note:offset===0?record.note:'',items,totals:mealTotals(items)})
+  }
+  return parts
 }
 function item(i){
   strictObject(i,Object.keys(itemSchema.properties));check(CONFIDENCE.includes(i.confidence),'Précision manquante ou invalide')
@@ -115,18 +127,28 @@ class Store {
   }
   async commit(writes){const r=await this.call(':commit','POST',{writes});if(!r?.writeResults)throw new Failure('Écriture non confirmée',503)}
   name(path){return `projects/${PROJECT}/databases/(default)/documents${this.userPath(path)}`}
+  async mealParts(id){
+    // Hash the full original id: even an 80-character request_id fits the
+    // existing Firestore ownership regex, and different operations never share parts.
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id))),b=>b.toString(16).padStart(2,'0')).join('')
+    return [id,...[1,2,3].map(n=>'mcp_'+this.agent+'_kalpart_'+hash+'_'+n)]
+  }
   async addMeal(id,record){
-    const path='meals/'+id
-    const equivalent=old=>old&&JSON.stringify(canonical(Object.fromEntries(Object.keys(record).map(k=>[k,old[k]]))))===JSON.stringify(canonical(record))
+    const ids=await this.mealParts(id)
+    const parts=splitMeal(record)
+    const result=created=>({id,meal_ids:ids.slice(0,parts.length),created,totals:summedParts(parts)})
     try {
-      await this.commit([{update:{name:this.name(path),fields:fields(record)},updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}])
-      return {id,created:true,totals:record.totals}
+      await this.commit(parts.map((part,i)=>({update:{name:this.name('meals/'+ids[i]),fields:fields(part)},updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}})))
+      return result(true)
     } catch (e) {
-      // Only a competing create or an uncertain response may have succeeded.
+      // A retry never appends partial or duplicate entries. Firestore commits all
+      // parts atomically, and the same request must match every recorded part.
       if(![409,400,503].includes(e.status))throw e
-      const old=await this.get(path)
-      if(equivalent(old))return {id,created:false,totals:record.totals}
-      if(old)throw new Failure('Référence déjà utilisée pour un repas différent. Aucun doublon créé.',409)
+      const old=await Promise.all(ids.map(partId=>this.get('meals/'+partId)))
+      if(old.every((part,i)=>i<parts.length?equivalentMeal(part,parts[i]):!part))return result(false)
+      // Compatibility with a single entry created by an earlier release.
+      if(equivalentMeal(old[0],record)&&old.slice(1).every(part=>!part))return {id,meal_ids:[id],created:false,totals:record.totals}
+      if(old.some(Boolean))throw new Failure('Référence déjà utilisée pour un repas différent. Aucun doublon créé.',409)
       throw e
     }
   }
@@ -140,6 +162,23 @@ class Store {
     if(old.uid!==this.owner||!doc.updateTime)throw new Failure('Modification non autorisée',403)
     const next={...patch}
     if(patch.items)next.totals=mealTotals(patch.items)
+    if(patch.items?.length>MAX_MEAL_PART_ITEMS){
+      // Expand a selected entry in one atomic commit, without modifying any
+      // already-existing entry (including earlier parts of another operation).
+      const ids=await this.mealParts(id)
+      const record={uid:old.uid,date:patch.date??old.date,type:patch.type??old.type,note:patch.note??old.note,items:patch.items}
+      const parts=splitMeal(record)
+      const additional=await Promise.all(ids.slice(1,parts.length).map(partId=>this.get('meals/'+partId)))
+      const groupedResult={id,meal_ids:ids.slice(0,parts.length),updated:true,date:record.date,totals:summedParts(parts)}
+      if(additional.some(Boolean)){
+        if(equivalentMeal(old,parts[0])&&additional.every((part,i)=>equivalentMeal(part,parts[i+1])))return groupedResult
+        throw new Failure('Ce repas comporte déjà plusieurs entrées. Consulte get_day et corrige leurs identifiants séparément.',409)
+      }
+      const first={...patch,items:parts[0].items,totals:parts[0].totals}
+      await this.commit([{update:{name:this.name(path),fields:fields(first)},updateMask:{fieldPaths:Object.keys(first)},currentDocument:{updateTime:doc.updateTime}},
+        ...parts.slice(1).map((part,i)=>({update:{name:this.name('meals/'+ids[i+1]),fields:fields(part)},updateTransforms:[{fieldPath:'createdAt',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}))])
+      return groupedResult
+    }
     await this.commit([{update:{name:this.name(path),fields:fields(next)},updateMask:{fieldPaths:Object.keys(next)},currentDocument:{updateTime:doc.updateTime}}])
     return {id,updated:true,date:next.date??old.date,totals:next.totals??old.totals}
   }
@@ -313,7 +352,7 @@ async function invoke(name,args,db){
   }
   if(name==='add_meal'){
     check(TYPES.includes(args.type),'Type de repas invalide')
-    check(typeof args.request_id==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(args.request_id),'Référence requise')
+    check(typeof args.request_id==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(args.request_id)&&!args.request_id.startsWith('kalpart_'),'Référence requise (préfixe kalpart_ réservé)')
     check(Array.isArray(args.items)&&args.items.length>=1&&args.items.length<=12,'Entre 1 et 12 aliments requis')
     const items=args.items.map(item)
     const record={uid:db.owner,date,type:args.type,note:clean(args.note??'',500,'note',true),items,totals:mealTotals(items)}
@@ -334,7 +373,7 @@ const result=v=>({content:[{type:'text',text:JSON.stringify(v)}],structuredConte
 // Workers' native fetch requires the global receiver, including after Store wraps it.
 export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args)){
   const url=new URL(request.url)
-  if((url.pathname==='/health'||url.pathname==='/')&&request.method==='GET')return json({status:'ok',service:'kalories-mcp',version:'1.3.1'})
+  if((url.pathname==='/health'||url.pathname==='/')&&request.method==='GET')return json({status:'ok',service:'kalories-mcp',version:'1.3.2'})
   if(!['/mcp','/api/mcp'].includes(url.pathname))return json({error:'Not found'},404)
   // Remote clients are server-side. No credential-bearing cross-origin browser requests.
   const origin=request.headers.get('origin')
@@ -352,8 +391,8 @@ export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args
   if(id===undefined)return new Response(null,{status:202,headers:{'cache-control':'no-store'}})
   const params=message.params??{}
   switch(message.method){
-    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.1'}})
-    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.1'}})
+    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.2'}})
+    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.2'}})
     case 'ping':return rpc(id,{})
     case 'tools/list':return rpc(id,{tools})
     case 'tools/call':

@@ -51,6 +51,33 @@ test('émulateur officiel : isolation réelle, repas, énergie, révocation', {s
     const r=await handle(new Request('https://test.invalid/api/mcp',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+bearer},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}),fetcher)
     return {status:r.status,...await r.json()}
   }
+  // Multi-ingredient meals must be accepted up to the documented limit.
+  for(const count of [2,3,4,5,6,7,8,9,10,11,12]){
+    const many={...meal,request_id:'grouped-'+String(count).padStart(3,'0'),items:Array.from({length:count},(_,i)=>({...meal.items[0],name:'Ingrédient '+i}))}
+    const result=await call('add_meal',many)
+    assert.equal(result.result?.structuredContent?.created,true,JSON.stringify(result))
+    const grouped=result.result.structuredContent
+    assert.equal(grouped.meal_ids.length,Math.ceil(count/3))
+    assert.equal((await call('add_meal',many)).result?.structuredContent?.created,false)
+    const day=(await call('get_day',{date})).result.structuredContent
+    assert.equal(day.meals.flatMap(m=>m.items).length,count)
+    for(const id of grouped.meal_ids)assert.equal((await call('delete_meal',{meal_id:id})).result?.structuredContent?.deleted,true)
+  }
+  const originalGroup=await call('add_meal',{...meal,request_id:'update-group-test'})
+  const groupId=originalGroup.result.structuredContent.id
+  const twelveItems=Array.from({length:12},(_,i)=>({...meal.items[0],name:'Aliment '+i}))
+  const amended=await call('update_meal',{meal_id:groupId,items:twelveItems})
+  assert.equal(amended.result?.structuredContent?.updated,true,JSON.stringify(amended))
+  const ids=amended.result.structuredContent.meal_ids
+  assert.equal(ids.length,4)
+  assert.equal((await call('update_meal',{meal_id:groupId,items:twelveItems})).result?.structuredContent?.updated,true)
+  const groupedDay=(await call('get_day',{date})).result.structuredContent
+  assert.equal(groupedDay.meals.flatMap(m=>m.items).length,12)
+  assert.deepEqual(groupedDay.totals,amended.result.structuredContent.totals)
+  for(const id of ids)assert.equal((await call('delete_meal',{meal_id:id})).result?.structuredContent?.deleted,true)
+  const invalid=await call('add_meal',{...meal,request_id:'invalid-group-test',items:[...twelveItems.slice(0,11),{...meal.items[0],grams:-1}]})
+  assert.equal(invalid.result.isError,true)
+  assert.equal((await call('get_day',{date})).result.structuredContent.meals.length,0)
   const added=await call('add_meal',meal)
   assert.equal(added.result?.structuredContent?.created,true,JSON.stringify(added))
   assert.equal((await call('add_meal',meal)).result?.structuredContent?.created,false)
