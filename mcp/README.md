@@ -4,9 +4,9 @@ Serveur HTTPS stateless JSON-RPC / Streamable HTTP. La passerelle est accessible
 
 ## Configuration de Muse
 
-1. Dans Kalories, Paramètres → Assistant IA · MCP, crée une clé au nom de Muse.
+1. Si Muse possède déjà une clé active, conserve-la et remplace seulement l’URL du connecteur. Cela préserve les droits de modification des repas créés avec cette clé. Sinon, dans Kalories, Paramètres → Assistant IA · MCP, crée une clé au nom de Muse.
 2. Copie immédiatement la clé, qui n'est affichée qu'une fois. Ne l'envoie pas dans un chat public ni dans le dépôt.
-3. Demande à Muse de créer un connecteur personnalisé **Kalories** en utilisant Streamable HTTP et l'adresse `https://kalories-mcp.widelorikeet5.chatgpt.site/api/mcp`. Authentification par clé API dans l'en-tête HTTP `Authorization: Bearer <clé>`. Saisis la clé quand Muse ouvre son formulaire sécurisé.
+3. Demande à Muse de créer un connecteur personnalisé **Kalories** en utilisant Streamable HTTP et l'adresse `https://kalories-mcp.listang8864.workers.dev/api/mcp`. Authentification par clé API dans l'en-tête HTTP `Authorization: Bearer <clé>`. Saisis la clé quand Muse ouvre son formulaire sécurisé.
 4. Essaye d'abord `get_day` sans modifier de données. Tu peux ensuite demander d'ajouter un repas consommé ou de reporter les mesures Apple Santé que tu fournis. Le connecteur ne récupère pas directement les données Apple Santé.
 
 Les outils:
@@ -32,4 +32,4 @@ Avec les vraies règles : `KALORIES_EMULATOR_TEST=1 npx firebase-tools@14 emulat
 
 Document `households/{foyer}/shared/courses`, champ `items` (map id → article) : `name`, `quantity` (texte, par ex. « 2 kg » ; l'outil MCP convertit nombre + unité), `addedBy`, `order`, `aisle` (`produce`, `fresh`, `grocery`, `nonfood`, `cleaning`, `other`), `checked`, et pour les ajouts MCP `source: "mcp"`, `note`, `createdAt`, `updatedAt`, `mcpOps` (opérations déjà appliquées, pour l'idempotence). Les articles créés par MCP ont l'id `mcp_<identité de la clé>_<request_id>_<n>`.
 
-Le Worker source `mcp/server.mjs` peut aussi être déployé via Cloudflare Workers à partir de `mcp/wrangler.jsonc`. La passerelle Sites utilise une copie identique du même module. Le site GitHub Pages et le déploiement des règles restent inchangés.
+Le Worker source `mcp/server.mjs` peut aussi être déployé via Cloudflare Workers à partir de `mcp/wrangler.jsonc`. La passerelle Cloudflare utilise le dossier `mcp`, commande `npx wrangler deploy`, branche `main`. Les clés et les identités Firebase existantes restent valides ; aucune migration de données ou de règles n’est nécessaire. GitHub Pages continue d’héberger l’application.

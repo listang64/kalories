@@ -334,7 +334,7 @@ const result=v=>({content:[{type:'text',text:JSON.stringify(v)}],structuredConte
 // Workers' native fetch requires the global receiver, including after Store wraps it.
 export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args)){
   const url=new URL(request.url)
-  if((url.pathname==='/health'||url.pathname==='/')&&request.method==='GET')return json({status:'ok',service:'kalories-mcp'})
+  if((url.pathname==='/health'||url.pathname==='/')&&request.method==='GET')return json({status:'ok',service:'kalories-mcp',version:'1.3.1'})
   if(!['/mcp','/api/mcp'].includes(url.pathname))return json({error:'Not found'},404)
   // Remote clients are server-side. No credential-bearing cross-origin browser requests.
   const origin=request.headers.get('origin')
@@ -352,8 +352,8 @@ export async function handle(request,fetcher=(...args)=>globalThis.fetch(...args
   if(id===undefined)return new Response(null,{status:202,headers:{'cache-control':'no-store'}})
   const params=message.params??{}
   switch(message.method){
-    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.0'}})
-    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.0'}})
+    case 'initialize':return rpc(id,{protocolVersion:VERSIONS.includes(params.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.1'}})
+    case 'server/discover':return rpc(id,{supportedVersions:['2026-07-28'],capabilities:{tools:{}},serverInfo:{name:'Kalories',version:'1.3.1'}})
     case 'ping':return rpc(id,{})
     case 'tools/list':return rpc(id,{tools})
     case 'tools/call':
