@@ -22,7 +22,7 @@ interface Props {
 
 export function PlanCard({ me, plan, sex, direction }: Props) {
   const kcal = Math.min(6000, Math.max(800, plan.kcal))
-  const macros = { carbs: plan.carbs, fat: plan.fat, protein: plan.protein }
+  const macros = { carbs: plan.carbs, fat: plan.fat, protein: plan.protein, fiber: FIBER_GRAMS }
   const applied =
     me.needsSet &&
     me.dailyKcalGoal === kcal &&
@@ -52,7 +52,7 @@ export function PlanCard({ me, plan, sex, direction }: Props) {
             <span className="size-2.5 rounded-full" style={{ background: meta.colorB }} />
             <span className="flex-1 text-[17px]">{meta.label}</span>
             <span className="text-[13px] text-text-2 tabular-nums">
-              {Math.round(((macros[meta.key] * (meta.key === 'fat' ? 9 : 4)) / kcal) * 100)} %
+              {meta.key === 'fiber' ? 'minimum' : `${Math.round(((macros[meta.key] * (meta.key === 'fat' ? 9 : 4)) / kcal) * 100)} %`}
             </span>
             <span className="w-16 text-right text-[17px] font-semibold tabular-nums">
               {formatInt(macros[meta.key])}
@@ -60,13 +60,6 @@ export function PlanCard({ me, plan, sex, direction }: Props) {
             </span>
           </SettingsRow>
         ))}
-        <SettingsRow>
-          <span className="flex-1 text-[17px]">Fibres</span>
-          <span className="text-[17px] font-semibold tabular-nums">
-            {FIBER_GRAMS}
-            <span className="ml-1 text-[15px] font-normal text-text-2">g et plus</span>
-          </span>
-        </SettingsRow>
         <SettingsRow>
           <span className="flex-1 text-[17px]">Eau à boire</span>
           <span className="text-right text-[17px] font-semibold tabular-nums">

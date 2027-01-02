@@ -14,7 +14,8 @@ import { shareFile } from '../lib/share'
 import { statsFileName, statsPdf } from '../lib/statsPdf'
 import { useAppStore } from '../store/appStore'
 
-const OPTIONS = METRICS.map(({ key, label }) => ({ value: key, label }))
+const SHORT: Record<string, string> = { kcal: 'Kcal', carbs: 'Gluc.', fat: 'Lip.', protein: 'Prot.', fiber: 'Fibres' }
+const OPTIONS = METRICS.map(({ key, label }) => ({ value: key, label: SHORT[key] ?? label }))
 
 interface Props {
   me: Profile

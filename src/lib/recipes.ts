@@ -35,6 +35,7 @@ export interface Nutrition {
   carbs100: number
   fat100: number
   protein100: number
+  fiber100: number
 }
 
 export interface RecipeInput {
@@ -93,7 +94,7 @@ function parseNutrition(value: unknown): Nutrition | null {
   const fat100 = per100(data.fat100, 100)
   const protein100 = per100(data.protein100, 100)
   if (grams === null || kcal100 === null || carbs100 === null || fat100 === null || protein100 === null) return null
-  return { grams, kcal100, carbs100, fat100, protein100 }
+  return { grams, kcal100, carbs100, fat100, protein100, fiber100: per100(data.fiber100, 100) ?? 0 }
 }
 
 function parseIngredient(value: unknown): Ingredient | null {

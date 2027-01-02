@@ -29,6 +29,7 @@ const LABELS: Record<Per100Key, [string, string]> = {
   carbs100: ['Glucides', 'g'],
   fat100: ['Lipides', 'g'],
   protein100: ['Protéines', 'g'],
+  fiber100: ['Fibres', 'g'],
 }
 
 export function NutritionEditor({ draft, onChange }: Props) {

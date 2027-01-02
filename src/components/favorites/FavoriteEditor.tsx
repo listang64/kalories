@@ -17,7 +17,7 @@ import { Stepper } from '../Stepper'
 import { ValueField } from '../ValueField'
 import { FoodAiHelper } from './FoodAiHelper'
 
-type Per100 = 'kcal100' | 'carbs100' | 'fat100' | 'protein100'
+type Per100 = 'kcal100' | 'carbs100' | 'fat100' | 'protein100' | 'fiber100'
 
 interface Draft extends Record<Per100, string> {
   name: string
@@ -29,12 +29,13 @@ const FIELDS: { key: Per100; label: string; unit: string; max: number }[] = [
   { key: 'carbs100', label: 'Glucides', unit: 'g', max: 100 },
   { key: 'fat100', label: 'Lipides', unit: 'g', max: 100 },
   { key: 'protein100', label: 'Protéines', unit: 'g', max: 100 },
+  { key: 'fiber100', label: 'Fibres', unit: 'g', max: 100 },
 ]
 
 const text = (value: number) => String(value).replace('.', ',')
 
 function initial(favorite: Favorite | null): Draft {
-  if (!favorite) return { name: '', grams: 100, kcal100: '', carbs100: '', fat100: '', protein100: '' }
+  if (!favorite) return { name: '', grams: 100, kcal100: '', carbs100: '', fat100: '', protein100: '', fiber100: '' }
   return {
     name: favorite.name,
     grams: favorite.grams,
@@ -42,17 +43,18 @@ function initial(favorite: Favorite | null): Draft {
     carbs100: text(favorite.carbs100),
     fat100: text(favorite.fat100),
     protein100: text(favorite.protein100),
+    fiber100: text(favorite.fiber100),
   }
 }
 
 function parseDraft(draft: Draft): FavoriteInput | null {
   const values = FIELDS.map(({ key, max }) => {
-    const value = Number(draft[key].replace(',', '.'))
-    return draft[key] !== '' && Number.isFinite(value) && value <= max ? value : null
+    const value = Number((draft[key] || (key === 'fiber100' ? '0' : '')).replace(',', '.'))
+    return (draft[key] !== '' || key === 'fiber100') && Number.isFinite(value) && value <= max ? value : null
   })
-  const [kcal100, carbs100, fat100, protein100] = values
-  if (!draft.name.trim() || kcal100 == null || carbs100 == null || fat100 == null || protein100 == null) return null
-  return { name: draft.name.trim(), grams: draft.grams, kcal100, carbs100, fat100, protein100 }
+  const [kcal100, carbs100, fat100, protein100, fiber100] = values
+  if (!draft.name.trim() || kcal100 == null || carbs100 == null || fat100 == null || protein100 == null || fiber100 == null) return null
+  return { name: draft.name.trim(), grams: draft.grams, kcal100, carbs100, fat100, protein100, fiber100 }
 }
 
 interface Props {
@@ -78,6 +80,7 @@ export function FavoriteEditor({ uid, favorite, onDone }: Props) {
       carbs100: text(combined.carbs100),
       fat100: text(combined.fat100),
       protein100: text(combined.protein100),
+      fiber100: text(combined.fiber100),
     }))
   }
 

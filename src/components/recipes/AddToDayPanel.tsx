@@ -84,7 +84,7 @@ function AddForm({ recipe, nutrition, uid, onClose }: FormProps) {
       {totals && (
         <p className="text-center text-[15px] text-text-2 tabular-nums">
           <span className="text-[28px] font-semibold text-accent">{formatInt(totals.kcal)}</span> kcal · G{' '}
-          {formatInt(totals.carbs)} · L {formatInt(totals.fat)} · P {formatInt(totals.protein)}
+          {formatInt(totals.carbs)} · L {formatInt(totals.fat)} · P {formatInt(totals.protein)} · F {formatInt(totals.fiber)}
         </p>
       )}
       <button

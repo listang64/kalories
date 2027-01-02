@@ -36,7 +36,7 @@ export function NutritionCard({ recipe, onCalculate, onAddToDay }: Props) {
         <span className="text-[34px] font-semibold text-accent tabular-nums">{formatInt(nutrition.kcal100)}</span>
         <span className="ml-1.5 text-[15px] text-text-2">kcal / 100 g</span>
       </p>
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
         {MACROS.map((macro) => (
           <div key={macro.key} className="rounded-xl bg-black/30 px-2.5 py-2">
             <p className="text-[12px] font-semibold" style={{ color: macro.colorB }}>

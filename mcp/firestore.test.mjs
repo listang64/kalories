@@ -18,7 +18,7 @@ const get=(path,token)=>fetch(root+path,{headers:{authorization:'Bearer '+token}
 const del=(path,token)=>fetch(root+path,{method:'DELETE',headers:{authorization:'Bearer '+token}})
 const write=(path,fields,token,transform)=>post(root+':commit',{writes:[{update:{name:resource+path,fields},...(transform?{updateTransforms:[{fieldPath:transform,setToServerValue:'REQUEST_TIME'}]}:{})}]},token)
 const date='2026-12-22'
-const meal={type:'lunch',date,request_id:'unique-1234',items:[{name:'Riz cuit',grams:150,kcal100:130,carbs100:28,fat100:0.3,protein100:2.7,confidence:'moyenne'}]}
+const meal={type:'lunch',date,request_id:'unique-1234',items:[{name:'Riz cuit',grams:150,kcal100:130,carbs100:28,fat100:0.3,protein100:2.7,fiber100:0.4,confidence:'moyenne'}]}
 
 test('émulateur officiel : isolation réelle, repas, énergie, révocation', {skip: process.env.KALORIES_EMULATOR_TEST!=='1'}, async()=>{
   const login=hex(16), password=hex(32), agentEmail=`mcp-${login}@kalories.invalid`

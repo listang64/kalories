@@ -33,8 +33,8 @@ export const METRICS: MetricMeta[] = [
     unit: 'g',
     suffix: ' g',
     goal: 'Objectif',
-    hits: key === 'protein' ? 'objectif atteint' : 'sous l’objectif',
+    hits: key === 'protein' || key === 'fiber' ? 'objectif atteint' : 'sous l’objectif',
     floor: 0,
-    reach: key === 'protein',
+    reach: key === 'protein' || key === 'fiber',
   })),
 ]

@@ -13,7 +13,7 @@ const MODES: { value: MacroMode; label: string }[] = [
 
 export function MacroSettings({ me }: { me: Profile }) {
   const goals = goalsOf(me)
-  const macros = { carbs: goals.carbs, fat: goals.fat, protein: goals.protein }
+  const macros = { carbs: goals.carbs, fat: goals.fat, protein: goals.protein, fiber: goals.fiber }
   const manual = me.macroMode === 'manual'
   const macroKcal = goals.carbs * 4 + goals.fat * 9 + goals.protein * 4
 
@@ -26,7 +26,7 @@ export function MacroSettings({ me }: { me: Profile }) {
       footer={
         manual
           ? `Ces grammes représentent environ ${formatInt(macroKcal)} kcal.`
-          : 'Auto : 50 % glucides, 30 % lipides, 20 % protéines de ton objectif calorique.'
+          : 'Auto : 50 % glucides, 30 % lipides, 20 % protéines de ton objectif calorique, et au moins 30 g de fibres.'
       }
     >
       <SettingsRow>

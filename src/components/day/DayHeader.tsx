@@ -55,7 +55,7 @@ export function DayHeader({ people, viewed, onViewed, date, today, onDate, total
         </p>
         <p className="mt-0.5 text-[13px] text-text-2">
           G <AnimatedNumber value={totals.carbs} /> g · L <AnimatedNumber value={totals.fat} /> g · P{' '}
-          <AnimatedNumber value={totals.protein} /> g
+          <AnimatedNumber value={totals.protein} /> g · F <AnimatedNumber value={totals.fiber} /> g
         </p>
       </div>
     </div>

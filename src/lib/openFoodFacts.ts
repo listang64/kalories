@@ -163,6 +163,7 @@ export function productItem(product: Product, grams: number): MealItem | null {
     carbs100: product.carbs100,
     fat100: product.fat100,
     protein100: product.protein100,
+    fiber100: product.fiber100 ?? 0,
     confidence: 'haute',
   })
 }

@@ -17,6 +17,7 @@ const itemSchema = schema({
   carbs100:num(100,'Glucides en g pour 100 g'),
   fat100:num(100,'Lipides en g pour 100 g'),
   protein100:num(100,'Protéines en g pour 100 g'),
+  fiber100:num(100,'Fibres alimentaires en g pour 100 g (table Ciqual de préférence), 0 si l’aliment n’en contient pas. À renseigner.'),
   confidence:{type:'string',enum:CONFIDENCE,description:'Précision de l’estimation; basse si valeur incertaine'}
 },['name','grams','kcal100','carbs100','fat100','protein100','confidence'])
 const shoppingFields = {
@@ -53,12 +54,12 @@ function dateOf(d){if(d===undefined)return parisDate();check(typeof d==='string'
 const MAX_MEAL_PART_ITEMS=3
 const round1=n=>Math.round(n*10)/10
 export function mealTotals(items){
-  const sum=items.reduce((s,i)=>({kcal:s.kcal+i.kcal100*(i.grams/100),carbs:s.carbs+i.carbs100*(i.grams/100),fat:s.fat+i.fat100*(i.grams/100),protein:s.protein+i.protein100*(i.grams/100)}),{kcal:0,carbs:0,fat:0,protein:0})
-  return {kcal:Math.round(sum.kcal),carbs:round1(sum.carbs),fat:round1(sum.fat),protein:round1(sum.protein)}
+  const sum=items.reduce((s,i)=>({kcal:s.kcal+i.kcal100*(i.grams/100),carbs:s.carbs+i.carbs100*(i.grams/100),fat:s.fat+i.fat100*(i.grams/100),protein:s.protein+i.protein100*(i.grams/100),fiber:s.fiber+(i.fiber100??0)*(i.grams/100)}),{kcal:0,carbs:0,fat:0,protein:0,fiber:0})
+  return {kcal:Math.round(sum.kcal),carbs:round1(sum.carbs),fat:round1(sum.fat),protein:round1(sum.protein),fiber:round1(sum.fiber)}
 }
 // A single rule evaluation can reject five or more fully validated items.
 function equivalentMeal(old,expected){return old&&JSON.stringify(canonical(Object.fromEntries(Object.keys(expected).map(k=>[k,old[k]]))))===JSON.stringify(canonical(expected))}
-function summedParts(parts){return parts.reduce((s,p)=>({kcal:s.kcal+p.totals.kcal,carbs:round1(s.carbs+p.totals.carbs),fat:round1(s.fat+p.totals.fat),protein:round1(s.protein+p.totals.protein)}),{kcal:0,carbs:0,fat:0,protein:0})}
+function summedParts(parts){return parts.reduce((s,p)=>({kcal:s.kcal+p.totals.kcal,carbs:round1(s.carbs+p.totals.carbs),fat:round1(s.fat+p.totals.fat),protein:round1(s.protein+p.totals.protein),fiber:round1(s.fiber+(p.totals.fiber??0))}),{kcal:0,carbs:0,fat:0,protein:0,fiber:0})}
 function splitMeal(record){
   const parts=[]
   for(let offset=0;offset<record.items.length;offset+=MAX_MEAL_PART_ITEMS){
@@ -69,7 +70,7 @@ function splitMeal(record){
 }
 function item(i){
   strictObject(i,Object.keys(itemSchema.properties));check(CONFIDENCE.includes(i.confidence),'Précision manquante ou invalide')
-  return {name:clean(i.name,120,'aliment'),grams:Math.max(1,Math.round(finite(i.grams,0.01,5000,'grammes'))),kcal100:round1(finite(i.kcal100,0,900,'kcal100')),carbs100:round1(finite(i.carbs100,0,100,'carbs100')),fat100:round1(finite(i.fat100,0,100,'fat100')),protein100:round1(finite(i.protein100,0,100,'protein100')),confidence:i.confidence}
+  return {name:clean(i.name,120,'aliment'),grams:Math.max(1,Math.round(finite(i.grams,0.01,5000,'grammes'))),kcal100:round1(finite(i.kcal100,0,900,'kcal100')),carbs100:round1(finite(i.carbs100,0,100,'carbs100')),fat100:round1(finite(i.fat100,0,100,'fat100')),protein100:round1(finite(i.protein100,0,100,'protein100')),fiber100:i.fiber100===undefined?0:round1(finite(i.fiber100,0,100,'fiber100')),confidence:i.confidence}
 }
 function encode(v){
   if(v===null)return {nullValue:null}
@@ -347,7 +348,7 @@ async function invoke(name,args,db){
   if(name==='get_day'){
     const [meals,energy]=await Promise.all([db.meals(date),db.get('dailyEnergy/'+date)])
     const data=meals.map(m=>({id:m.id,modifiable:db.ownsMeal(m.id)&&m.uid===db.owner,type:m.type,note:m.note,items:m.items,totals:mealTotals(m.items??[])}))
-    const totals=data.reduce((s,m)=>({kcal:s.kcal+m.totals.kcal,carbs:round1(s.carbs+m.totals.carbs),fat:round1(s.fat+m.totals.fat),protein:round1(s.protein+m.totals.protein)}),{kcal:0,carbs:0,fat:0,protein:0})
+    const totals=data.reduce((s,m)=>({kcal:s.kcal+m.totals.kcal,carbs:round1(s.carbs+m.totals.carbs),fat:round1(s.fat+m.totals.fat),protein:round1(s.protein+m.totals.protein),fiber:round1(s.fiber+(m.totals.fiber??0))}),{kcal:0,carbs:0,fat:0,protein:0,fiber:0})
     return {date,meals:data,totals,energy:energy??null,balanceKcal:typeof energy?.totalKcal==='number'?totals.kcal-energy.totalKcal:null}
   }
   if(name==='add_meal'){

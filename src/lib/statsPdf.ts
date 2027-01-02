@@ -150,7 +150,7 @@ function summary(sheet: Sheet, source: Source, history: Record<Metric, DayPoint[
     ],
     rows,
   )
-  sheet.note('Objectif : plafond pour les calories, glucides et lipides ; minimum pour les protéines. Série : jours d’affilée dans l’objectif.')
+  sheet.note('Objectif : plafond pour les calories, glucides et lipides ; minimum pour les protéines et les fibres. Série : jours d’affilée dans l’objectif.')
 }
 
 function balance(sheet: Sheet, source: Source, history: Record<Metric, DayPoint[]>) {
@@ -193,11 +193,12 @@ function balance(sheet: Sheet, source: Source, history: Record<Metric, DayPoint[
 }
 
 const COLUMNS: Column[] = [
-  { label: 'Période', width: 155, align: 'left' },
-  { label: 'Calories', width: 90 },
-  { label: 'Glucides (g)', width: 85 },
-  { label: 'Lipides (g)', width: 85 },
-  { label: 'Protéines (g)', width: WIDTH - 415 },
+  { label: 'Période', width: 135, align: 'left' },
+  { label: 'Calories', width: 76 },
+  { label: 'Glucides (g)', width: 72 },
+  { label: 'Lipides (g)', width: 72 },
+  { label: 'Protéines (g)', width: 72 },
+  { label: 'Fibres (g)', width: WIDTH - 427 },
 ]
 
 function weeks(sheet: Sheet, { person, today }: Source, history: Record<Metric, DayPoint[]>) {

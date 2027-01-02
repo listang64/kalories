@@ -37,13 +37,14 @@ export function mealsOf(uid: string) {
 }
 
 function cleanItems(items: MealItem[]): MealItem[] {
-  return items.map(({ name, grams, kcal100, carbs100, fat100, protein100, confidence }) => ({
+  return items.map(({ name, grams, kcal100, carbs100, fat100, protein100, fiber100, confidence }) => ({
     name: name.trim() || 'Aliment',
     grams,
     kcal100,
     carbs100,
     fat100,
     protein100,
+    fiber100,
     confidence,
   }))
 }

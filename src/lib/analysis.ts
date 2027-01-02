@@ -14,6 +14,7 @@ const SYSTEM_PROMPT = `Tu es un nutritionniste expert. On te donne une descripti
 - Le type de repas indique seulement le moment de la journée : ne le compare jamais aux aliments.
 - Donne les valeurs pour 100 g de l'aliment tel que consommé (cuit, avec sa matière
   grasse de cuisson), en t'appuyant sur la table française Ciqual quand c'est possible.
+- fiber100 = fibres alimentaires en g pour 100 g (Ciqual), 0 si l'aliment n'en contient pas.
 - Boissons : 1 ml = 1 g. Ignore ce qui ne se mange pas (os, emballage).
 - Noms courts en français. confidence = ta certitude sur le poids.
 - Renvoie items vide seulement si ni la description ni les photos ne contiennent d'aliment ou de
@@ -33,9 +34,10 @@ const RESPONSE_SCHEMA = {
           carbs100: { type: 'number' },
           fat100: { type: 'number' },
           protein100: { type: 'number' },
+          fiber100: { type: 'number' },
           confidence: { type: 'string', enum: ['haute', 'moyenne', 'basse'] },
         },
-        required: ['name', 'grams', 'kcal100', 'carbs100', 'fat100', 'protein100', 'confidence'],
+        required: ['name', 'grams', 'kcal100', 'carbs100', 'fat100', 'protein100', 'fiber100', 'confidence'],
       },
     },
     comment: { type: 'string' },

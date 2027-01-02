@@ -34,6 +34,10 @@ export function ReviewSummary({ items, type, onType, progress }: Props) {
             ·{' '}
             <span className="whitespace-nowrap">
               P <AnimatedNumber value={totals.protein} /> g
+            </span>{' '}
+            ·{' '}
+            <span className="whitespace-nowrap">
+              F <AnimatedNumber value={totals.fiber} /> g
             </span>
           </p>
         </div>

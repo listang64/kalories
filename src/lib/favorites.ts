@@ -12,8 +12,8 @@ export function favoritesOf(uid: string) {
   return collection(db, 'users', uid, 'favorites')
 }
 
-function record({ name, grams, kcal100, carbs100, fat100, protein100 }: FavoriteInput): FavoriteInput {
-  return { name: name.trim().slice(0, 60), grams, kcal100, carbs100, fat100, protein100 }
+function record({ name, grams, kcal100, carbs100, fat100, protein100, fiber100 }: FavoriteInput): FavoriteInput {
+  return { name: name.trim().slice(0, 60), grams, kcal100, carbs100, fat100, protein100, fiber100 }
 }
 
 export function newFavoriteId(uid: string): string {
@@ -51,5 +51,6 @@ export function combineItems(items: MealItem[]): Omit<FavoriteInput, 'name'> | n
     carbs100: per100(totals.carbs),
     fat100: per100(totals.fat),
     protein100: per100(totals.protein),
+    fiber100: per100(totals.fiber),
   }
 }

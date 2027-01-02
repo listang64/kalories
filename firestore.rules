@@ -36,7 +36,8 @@ service cloud.firestore {
 
     function validMcpItem(item) {
       return item is map
-        && item.keys().hasOnly(['name','grams','kcal100','carbs100','fat100','protein100','confidence'])
+        && item.keys().hasOnly(['name','grams','kcal100','carbs100','fat100','protein100','fiber100','confidence'])
+        && (!('fiber100' in item) || numeric(item.fiber100, 100))
         && item.name is string && item.name.size() > 0 && item.name.size() <= 120
         && numeric(item.grams, 5000) && item.grams > 0
         && numeric(item.kcal100, 900) && numeric(item.carbs100, 100)
@@ -71,9 +72,10 @@ service cloud.firestore {
         && data.type in ['breakfast','lunch','dinner','snack']
         && data.note is string && data.note.size() <= 500 && data.createdAt is timestamp
         && validMcpItems(data.items)
-        && data.totals is map && data.totals.keys().hasOnly(['kcal','carbs','fat','protein'])
+        && data.totals is map && data.totals.keys().hasOnly(['kcal','carbs','fat','protein','fiber'])
         && numeric(data.totals.kcal, 540000) && numeric(data.totals.carbs, 60000)
-        && numeric(data.totals.fat, 60000) && numeric(data.totals.protein, 60000);
+        && numeric(data.totals.fat, 60000) && numeric(data.totals.protein, 60000)
+        && (!('fiber' in data.totals) || numeric(data.totals.fiber, 60000));
     }
 
     function validEnergy(date, data) {

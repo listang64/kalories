@@ -51,6 +51,7 @@ export function parseProfile(uid: string, data: DocumentData | undefined): Profi
       carbs: positive(macros.carbs) ?? auto.carbs,
       fat: positive(macros.fat) ?? auto.fat,
       protein: positive(macros.protein) ?? auto.protein,
+      fiber: positive(macros.fiber) ?? auto.fiber,
     },
   }
 }

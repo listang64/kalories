@@ -74,6 +74,7 @@ function nutrition(layout: Layout, recipe: RecipeInput) {
     `Glucides ${formatInt(values.carbs100)} g`,
     `Lipides ${formatInt(values.fat100)} g`,
     `Protéines ${formatInt(values.protein100)} g`,
+    `Fibres ${formatInt(values.fiber100)} g`,
   ].join('   ·   ')
   const part = portion
     ? `Une part d’environ ${formatInt(portion)} g : ${formatInt((portion * values.kcal100) / 100)} kcal`

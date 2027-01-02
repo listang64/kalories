@@ -20,7 +20,7 @@ export function MacroBlock({ entry: { profile, day }, onToggle }: Props) {
         {profile.name}
         {onToggle && <span className="sr-only">, toucher pour voir l’autre profil</span>}
       </span>
-      <span className="mt-2 flex flex-col gap-2.5">
+      <span className="mt-2 grid grid-cols-2 gap-x-5 gap-y-2.5">
         {MACROS.map((meta) => (
           <MacroRow
             key={meta.key}
@@ -53,13 +53,17 @@ interface RowProps {
 function MacroRow({ meta, name, value, goal }: RowProps) {
   return (
     <span className="block">
-      <span className="mb-1 flex items-baseline justify-between">
-        <span className="label font-bold" style={{ color: meta.colorB }}>{meta.label}</span>
-        <span className="text-[13px] tabular-nums">
+      <span className="mb-1 flex items-baseline justify-between gap-1.5">
+        <span className="label truncate font-bold" style={{ color: meta.colorB }}>{meta.label}</span>
+        <span className="shrink-0 text-[12px] tabular-nums">
           <span className={value > goal ? 'text-accent' : 'text-text'}>
             <AnimatedNumber value={value} />
           </span>
-          <span className="text-text-2"> / {formatInt(goal)} g</span>
+          <span className="text-text-2">
+            {' '}
+            / {formatInt(goal)}
+            <span className="max-[359px]:hidden"> g</span>
+          </span>
         </span>
       </span>
       <BarGauge

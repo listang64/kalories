@@ -49,7 +49,8 @@ function fixture(){
 
 test('date Europe/Paris et calcul des nutriments',()=>{
   assert.equal(parisDate(new Date('2026-12-22T23:30:00Z')),'2026-12-23')
-  assert.deepEqual(mealTotals([item]),{kcal:195,carbs:42,fat:0.5,protein:4.1})
+  assert.deepEqual(mealTotals([item]),{kcal:195,carbs:42,fat:0.5,protein:4.1,fiber:0})
+  assert.deepEqual(mealTotals([{...item,fiber100:1.8}]),{kcal:195,carbs:42,fat:0.5,protein:4.1,fiber:2.7})
 })
 test('clé obligatoire, faux secret, propriétaire différent, révocation',async()=>{
   const f=fixture()
@@ -160,4 +161,16 @@ test('corriger et supprimer uniquement les repas de sa clé, avec nouveaux totau
   assert.deepEqual(f.records.get(path+'mcp_otherAgent_abcdefgh'),record)
   f.revoke()
   assert.equal((await f.call('delete_meal',{meal_id:id})).status,401)
+})
+
+test('fibres : enregistrées, totalisées, validées',async()=>{
+  const f=fixture()
+  const r=await f.call('add_meal',{...meal,request_id:'fiber-1234',items:[{...item,fiber100:1.8}]})
+  assert.equal(r.result.structuredContent.totals.fiber,2.7)
+  const day=await f.call('get_day',{date})
+  assert.equal(day.result.structuredContent.totals.fiber,2.7)
+  assert.equal(day.result.structuredContent.meals[0].items[0].fiber100,1.8)
+  for(const fiber100 of [-1,101,'2'])assert.equal((await f.call('add_meal',{...meal,request_id:'fiber-bad-1',items:[{...item,fiber100}]})).result.isError,true)
+  const plain=await f.call('add_meal',{...meal,request_id:'fiber-none1',items:[item]})
+  assert.equal(plain.result.structuredContent.totals.fiber,0)
 })

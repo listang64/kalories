@@ -1,7 +1,7 @@
 import type { RecipeCategory } from '../config/recipes'
 import type { Nutrition, RecipeInput } from './recipes'
 
-export type Per100Key = 'kcal100' | 'carbs100' | 'fat100' | 'protein100'
+export type Per100Key = 'kcal100' | 'carbs100' | 'fat100' | 'protein100' | 'fiber100'
 
 export interface DraftItem {
   kind: 'item'
@@ -40,7 +40,7 @@ export interface RecipeDraft {
   anchor: Nutrition | null
 }
 
-export const PER100_KEYS: Per100Key[] = ['kcal100', 'carbs100', 'fat100', 'protein100']
+export const PER100_KEYS: Per100Key[] = ['kcal100', 'carbs100', 'fat100', 'protein100', 'fiber100']
 
 let counter = 0
 export const draftKey = () => `k${(counter += 1)}`
@@ -73,9 +73,9 @@ export function rescale(anchor: Nutrition, grams: number): Record<Per100Key, str
 export function draftNutrition(weight: string, values: Record<Per100Key, string>): Nutrition | null {
   const grams = parseDecimal(weight)
   const parsed = PER100_KEYS.map((key) => parseDecimal(values[key]))
-  const [kcal100, carbs100, fat100, protein100] = parsed
+  const [kcal100, carbs100, fat100, protein100, fiber100] = parsed
   if (!grams || kcal100 == null || carbs100 == null || fat100 == null || protein100 == null) return null
-  return { grams: Math.round(grams), kcal100, carbs100, fat100, protein100 }
+  return { grams: Math.round(grams), kcal100, carbs100, fat100, protein100, fiber100: fiber100 ?? 0 }
 }
 
 function toRows<T extends { group: string }, Item extends DraftItem>(

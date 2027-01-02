@@ -51,6 +51,7 @@ export function ProductPanel({ product, onAdd, onRescan }: Props) {
             <p className="mt-1 text-[13px] text-text-2 tabular-nums">
               Pour 100 g : {formatInt(product.kcal100)} kcal · G {formatInt(product.carbs100)} · L{' '}
               {formatInt(product.fat100)} · P {formatInt(product.protein100)}
+              {product.fiber100 !== null ? ` · F ${formatInt(product.fiber100)}` : ''}
             </p>
           </div>
         </div>
